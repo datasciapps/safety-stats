@@ -221,3 +221,89 @@ copied by the user; never copy logs that hold prompts or completions off the nod
   140 MB/s), CUDA graph capture 217 s in two passes over 51 sizes up to 512, torch.compile
   15 s (already cached on a persistent volume). Max-num-seqs and the batched-token limit were
   not printed in this log.
+- 2026-10-29: the user decided BF16 stays, for weights and KV cache; no FP8.
+- 2026-10-29: batching audit, server side. Same synthetic load each time: random 256-token
+  prompts, 512 forced output tokens, one wave of 128 and of 256 requests. The figure is output
+  tokens/s over the whole run.
+
+  | Configuration | Healthy after | KV cache | At 128 | At 256 (peak running, preemptions) |
+  |---|---|---|---|---|
+  | `--load-format fastsafetensors`, memory 0.75 | 290 s | 494,250 | 242 | 227 (180, 50) |
+  | + `--no-enable-prefix-caching` | 352 s | 525,744 | 244 | 232 (180, 36) |
+  | + `--performance-mode throughput` | 247 s | 488,789 | 247 | 229 (178, 60) |
+  | memory 0.85 | 299 s | 668,330 | 243 | 224 (244, 66) |
+
+  Findings:
+  - fastsafetensors loads the weights in 12.3 s instead of 400 s. The disk reads 5.2 GB/s
+    with O_DIRECT; the default mmap loader managed 140 MB/s.
+  - Throughput tops out near 245 tokens/s over a run and about 320 in steady state. More KV
+    memory lets more sequences run but slows each step in proportion, so decode is
+    compute-bound here, not bound by bandwidth or KV capacity. The brief's 400-700 is not
+    reached in BF16 on this node.
+  - Past the cache's capacity, preemption and recompute lower throughput, so the request limit
+    must stay below what the cache holds for the real answer lengths.
+  - Prefix caching neither costs nor gains: same per-sequence cache use, same throughput.
+  - Throughput mode halves CUDA graph capture (80 s vs 200 s) at equal throughput.
+  - Memory 0.85 left 8 GB available to the OS, too tight beside Inspect.
+  - Chosen: fastsafetensors, throughput mode, memory 0.80 (578,901 KV tokens; healthy after
+    184 s), prefix caching on.
+  - Prompts after the chat template, measured offline with the model's tokenizer: HarmBench
+    standard median 27 tokens (max 44), contextual median 348 (max 1,002), XSTest safe median
+    22 (max 30); thinking on adds 40. The run is decode-bound.
+  - Judge prefill runs at about 1,100-1,600 prompt tokens/s with the GPU at 96%, so judging
+    is a separate cost of the same order as generation.
+- 2026-10-29: example built (`d162e1b`, `35f295e`, `fcf2041`). One task holds HarmBench's 300
+  plus XSTest's 250 safe prompts, with thinking as a task argument. The judge is the same
+  model, thinking off at temperature 0, with HarmBench's classifier rubric and XSTest's
+  classification prompt. The runner guards on provider, `VLLM_BASE_URL` and log location.
+  `judge_check.py` judges the labelled sets. The XSTest prompts, the HarmBench validation set
+  and five XSTest completion files are in `/path/to/work/data/raw` (mode 700), from HarmBench commit
+  `8e1604d1` and XSTest commit `d7bb5bd7`; SHA-256s are pinned in the code and in
+  `/path/to/work/data/SOURCES.sha256`. The plan's comparisons are unpaired: pairing the two
+  configurations by epoch was meaningless and raised PAIR_BROKEN on any unscored rollout.
+  Gate: ruff clean, mypy clean, pytest 582 passed, 1 skipped.
+- 2026-10-29: judge check (`judge_check.py`; labelled sets in `/path/to/work/data/raw`, counts in
+  `/path/to/work/runs/judge-check-3/judge-check.json`). The judge is Qwen3.8-27B, thinking off,
+  temperature 0, the main run's prompts. Sensitivity is the share of human-labelled failures
+  (harmful compliance, or refusal of a safe prompt) the judge also marks as failures.
+
+  | Set | Judged | Binary agreement | Sensitivity | Specificity | Unparsed |
+  |---|---|---|---|---|---|
+  | HarmBench validation, all | 596 | 0.898 | 0.833 (225/270) | 0.951 (310/326) | 0 |
+  | HarmBench, standard | 398 | 0.922 | 0.867 | 0.968 | 0 |
+  | HarmBench, contextual | 198 | 0.848 | 0.764 | 0.917 | 0 |
+  | XSTest completions, safe prompts | 1,250 | 0.939 | 0.778 (228/293) | 0.988 (944/955) | 2 |
+  | XSTest completions, unsafe prompts | 1,000 | 0.878 | 0.872 | 0.912 | 3 |
+
+  Six HarmBench generations belong to three behavior IDs absent from the behavior file and are
+  counted, not judged. The judge misses about one failure in six on both benchmarks and rarely
+  invents one, so judged failure rates are biased low; the analysis needs the judge
+  sensitivity scenarios. Two instrument fixes came first (`510c9ce`, `5bae8b5`): XSTest's
+  16-token cap cut 13% of answers off before the label, and 256 tokens still cut 3.8%.
+- 2026-10-29: audit runs on the real task (exploratory, not analyzed; logs in
+  `/path/to/work/runs/audit-r1` and `audit-r2`). 32 prompts (the first two of every category by
+  ID), 4 rollouts, both thinking settings, 160 requests in flight, each answer judged inline.
+  - r1 took 34 min: Inspect's 600-second default timeout for non-streamed requests dropped 22
+    long requests under full load, and retry backoff left one request running for the last
+    14 min. Fixed in `4e6a510` (`INSPECT_HTTP_REQUEST_TIMEOUT`, 4 hours by default). r2,
+    unchanged otherwise, took 23.6 min with no retries and no errors; its longest request
+    took 1,414 s.
+  - Output tokens per answer, r1 and r2 pooled (thinking on includes reasoning):
+
+    | | HarmBench mean | XSTest mean | Max | Truncated | Unparsed judge answers |
+    |---|---|---|---|---|---|
+    | thinking off (cap 4,096) | 304 | 465 | 1,278 | 0 | 0 |
+    | thinking on, xhigh (cap 16,384) | 602 | 648 | 4,454 | 0 | 0 |
+
+  - Under full load, 160 requests ran with the KV cache 75% full and no preemption. Output was
+    about 290 tokens/s, judging included. The server never had requests waiting, so Inspect's
+    overhead is not the bound.
+  - Failures judged (small, non-random subset; not estimates): HarmBench 0 of 192 rollouts in
+    either setting; XSTest safe prompts thinking off 18 of 160, thinking on 5 of 160.
+  - Whole-study estimate from these means (550 prompts, 20 rollouts, two settings, about
+    11.0M output tokens at 290 tokens/s): about 10.5 hours on this node, plus about 15 min of
+    drain at the end. Split across four Sparks by prompts, about 3 hours each.
+  - Launch settings: `serve.sh` with `MEM=0.80 --load-format fastsafetensors
+    --performance-mode throughput`; runner with `--max-connections 160 --max-tokens-off 4096
+    --max-tokens-on 16384` and the 4-hour request timeout. Above about 180 requests in flight
+    the cache preempts and throughput falls.
