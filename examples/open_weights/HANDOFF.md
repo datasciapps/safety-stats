@@ -151,3 +151,73 @@ copied by the user; never copy logs that hold prompts or completions off the nod
 - 2026-10-29: brief written by the planning session for the DGX Spark. The user answered the
   open questions the same day (audience, weights, labelled sets, git identity). The model is not
   yet on this node.
+- 2026-10-29: Spark session started; the package was in `/path/to/checkouts/handoff-spark`
+  (SHA256SUMS all OK). Survey (`hostinfo.sh`, kept in the node's private scratch): Ubuntu 24.04.5,
+  GB10, driver 580.178.04, CUDA 13.0, 121 GB shared memory, 20 Arm cores, 692 GB free on `/`;
+  no uv, no podman, docker present but not usable by this account; CDI spec present
+  (`nvidia.com/gpu=all`); ports 11000 and 11434 taken on 127.0.0.1. Another account's job was on
+  the GPU at survey time, so GPU work waits for the user's go-ahead. The user chose podman over
+  docker for serving and installs it; uv 0.13.6 bootstrapped from its release with a checked
+  checksum. Hub API at the pinned revision: 32 files, 55,586,114,863 bytes in all, of which the
+  18 safetensors shards are the weights. The planning session `safety-stats-53` was not reachable
+  in `ListAgents`.
+- 2026-10-29: weights downloaded to the node's private HF cache: 18 safetensors shards,
+  55,563,006,776 bytes by `stat -L` (the brief's figure), every file's size equal to the Hub
+  API's at the pinned revision (31 of 32; `.gitattributes` not fetched, unused). Inspect
+  environment: Python 3.12.3 uv venv (3.12 kept over 3.14: CI tests 3.10-3.12 only), the package
+  with `.[openai,dev]`, inspect-ai 0.3.286, openai 3.41.0. Gate: ruff clean, mypy clean on 54
+  files, pytest 569 passed, 1 skipped (`test_visualization_coverage_text.py:72`, Node.js not on
+  the node; GitHub's runners have it), 174 warnings from inspect-ai and pandas deprecations.
+  Podman 4.9.3 (rootless, user-installed) cannot parse the node's CDI spec (toolkit 1.20.1 writes
+  cdiVersion 0.7.0 with `additionalGids`) and ignores `cdi_spec_dirs` in the user config (checked
+  with strace); fix proposed to the user: a copy of the spec without `additionalGids` in
+  `/etc/cdi/nvidia-podman49.yaml`, which `nvidia-cdi-refresh` does not keep current after a
+  driver update. GPU serving still waits for the user (shared GPU, CDI).
+- 2026-10-29: serving. Podman 4.9.3 reaches the GPU after the user installed the CDI copy
+  (`/etc/cdi/nvidia-podman49.yaml`; checked with `nvidia-smi` in a container). Image
+  `nvcr.io/nvidia/vllm:26.09-py3` (digest sha256:5577473378..., vLLM 0.29.0, torch 2.14 with
+  CUDA 13.4, Python 3.12.3), not the vLLM 0.32.0 the brief assumed; `Qwen3_5ForConditionalGeneration`
+  and the `qwen3` reasoning parser are in it. Server on 127.0.0.1:8000, BF16, max_model_len
+  32768, gpu-memory-utilization 0.75: healthy after 771 s (shards loaded at about 22 s each,
+  about 140 MB/s; compile 15 s, warmup 42 s); KV cache 36.49 GiB = 520,192 tokens. Swap reached
+  1.8 GB of 16 GB during load (weights in page cache plus the 75% reservation). One harmless
+  request each way, card sampling: thinking off 4 tokens in 1.0 s, thinking on 53 tokens in
+  12.2 s with reasoning returned separately; both answered correctly. Single-stream decode is
+  bound near 5 tokens/s by 273 GB/s over 55.6 GB. Benchmark (vLLM bench serve, random 512-token
+  prompts, 512 forced output tokens) at concurrency 16: about 135 s per request, so roughly
+  60 output tokens/s in aggregate (from progress timing; final figures pending). Scripts in the
+  node's private scratch: `serve.sh`, `smoke_requests.py`, `bench.sh`.
+- 2026-10-29: the user asked for a full batching audit before any evaluation load, and allowed
+  forking Inspect or vLLM where they fall short. Findings so far, read from the installed code:
+  (1) Inspect 0.3.286 enables adaptive connections by default (start 20, max 100, AIMD on
+  rate-limit retries); an explicit `max_connections` turns it off and also sets the default
+  `max_samples`. (2) `inspect score` launches all samples at once; the grader model's own
+  connection limit bounds it, so scorers must set `max_connections` on the grader. (3) The vLLM
+  provider keys connections by endpoint URL, so target and grader on one server share one pool
+  only if their limits are set consistently. (4) vLLM 0.29 has prefix caching and chunked
+  prefill on; `max_num_seqs` defaults to 1024 and `max_num_batched_tokens` to 8192 for the API
+  server on GPUs with at least 70 GiB (whether the GB10's unified memory is reported that way is
+  unconfirmed); `--performance-mode throughput` doubles both and uses larger CUDA graphs. Open:
+  aggregate throughput at 64 and 128, decode scaling with batch size on the GB10, both arms and
+  the judge sharing one server to fill the batch, tail drain with long thinking-on answers,
+  `max_model_len` for thinking on, and whether Inspect's per-sample overhead caps concurrency.
+- 2026-10-29: serve smoke test done; server stopped. Benchmark (vLLM bench serve, random
+  512-token prompts, 512 forced output tokens, 2 requests per slot, no failures):
+
+  | Concurrent requests | Output tokens/s, whole run | Mean TTFT | Mean TPOT |
+  |---|---|---|---|
+  | 16 | 60.2 | 4.2 s | 258 ms |
+  | 64 | 158.1 | 10.5 s | 382 ms |
+  | 128 | 217.2 | 19.3 s | 546 ms |
+
+  The whole-run figures include prefill pauses. During steady decode the server logged about
+  64, 182 and 270 output tokens/s at 16, 64 and 128. Throughput grows with batch size, but
+  less than linearly (2.8x from 16 to 64, 1.5x from 64 to 128). KV cache use at about 1k
+  tokens per sequence: 10.5% at 16, 42% at 64, 84% at 128, so roughly 0.66% per sequence.
+  Expected from tokens alone: about 0.2%. The hybrid model needs a 784-token attention block
+  to match the DeltaNet state page, and prefix caching in mamba `align` mode keeps state per
+  block. At memory cap 0.75 the cache holds about 150 such sequences; nothing was preempted
+  at 128. Prefix caching is on for this model. Start-up of 771 s: weight loading 400 s (about
+  140 MB/s), CUDA graph capture 217 s in two passes over 51 sizes up to 512, torch.compile
+  15 s (already cached on a persistent volume). Max-num-seqs and the batched-token limit were
+  not printed in this log.
