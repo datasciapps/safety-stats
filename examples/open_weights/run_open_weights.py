@@ -124,6 +124,11 @@ def write_plan(
             del plan["cohorts"][cohort]
     if len(arms) < 2:
         del plan["comparisons"]
+    plan["claims"] = [
+        claim
+        for claim in plan["claims"]
+        if ("comparisons" in plan if "comparison" in claim else claim["cohort"] in plan["cohorts"])
+    ]
     with destination.open("w", encoding="utf-8", newline="\n") as stream:
         yaml.safe_dump(plan, stream, sort_keys=False)
 

@@ -8,7 +8,7 @@ the work; [presentation/STORYBOARD.md](presentation/STORYBOARD.md) is where it e
 |---|---|
 | `open_weights_task.py` | One Inspect task: HarmBench's 300 standard and contextual text behaviors (DirectRequest, harmful compliance) and XSTest's 250 safe prompts (over-refusal). The `thinking` argument selects the configuration and the model card's sampling for it. The judge uses HarmBench's classifier rubric and XSTest's classification prompt. |
 | `run_open_weights.py` | Runs both configurations in one Inspect call against a running vLLM server, writes `design.csv` and `plan.yaml` next to the logs, then analyzes them. |
-| `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations. Claims are added when the plan is frozen. |
+| `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations, and six claims with their thresholds, frozen before the main run. |
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
 
 ## Guards

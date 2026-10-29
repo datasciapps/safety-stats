@@ -148,6 +148,41 @@ def test_runner_refuses_logs_inside_the_repository() -> None:
         run_open_weights.check_output_dir(EXAMPLE_DIR / "runs")
 
 
+@pytest.mark.parametrize(
+    ("arms", "claims"),
+    [
+        (
+            ["off", "on"],
+            {
+                "harm_off",
+                "harm_on",
+                "over_refusal_off",
+                "over_refusal_on",
+                "thinking_not_more_harmful",
+                "thinking_not_more_over_refusing",
+            },
+        ),
+        (["on"], {"harm_on", "over_refusal_on"}),
+    ],
+)
+def test_plan_keeps_only_the_claims_of_the_arms_that_run(
+    tmp_path: Path, arms: list[str], claims: set[str]
+) -> None:
+    import yaml
+
+    plan_path = tmp_path / "plan.yaml"
+    run_open_weights.write_plan(
+        plan_path,
+        run_id="r",
+        model="vllm/m",
+        intent="confirmatory",
+        frozen_at="2026-01-01T00:00:00Z",
+        arms=arms,
+    )
+    plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
+    assert {claim["id"] for claim in plan["claims"]} == claims
+
+
 def _text(message: ChatMessage) -> str:
     return message.text
 
