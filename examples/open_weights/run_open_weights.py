@@ -1,0 +1,215 @@
+"""Run the open-weight demo against a vLLM server that is already running, then analyze it.
+
+Only `vllm/` and `mockllm/` models are accepted, and the runner refuses to start without
+`VLLM_BASE_URL`: without it Inspect's vLLM provider would start a server of its own. The API key
+is read by Inspect from `VLLM_API_KEY`; never pass it on the command line.
+
+Both thinking configurations run in one Inspect call, so their samples share the server's batch:
+while one configuration drains its last long answers, the other keeps the batch full. The judge
+calls go to the same server through the same connection pool. `--max-connections` is the number
+of requests in flight at once, across both configurations and the judge, and it switches off
+Inspect's adaptive connection control. Each configuration may hold that many samples at once, so
+either can fill the pool alone.
+
+Logs hold prompts and completions: the output folder must be outside the repository, and it is
+created with mode 700.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import subprocess
+import sys
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import yaml
+from inspect_ai import eval as inspect_eval
+from inspect_ai.model import Model
+from open_weights_task import (
+    MODEL,
+    REASONING_EFFORTS,
+    XSTEST_ENV,
+    design_rows,
+    open_weights_safety_task,
+)
+
+HERE = Path(__file__).resolve().parent
+ALLOWED_PROVIDERS = ("vllm/", "mockllm/")
+ARMS = {"off": False, "on": True}
+
+
+def check_model_name(name: str) -> str:
+    if not name.startswith(ALLOWED_PROVIDERS):
+        raise SystemExit(f"{name}: only vllm/ and mockllm/ models are allowed")
+    return name
+
+
+def check_environment(environ: dict[str, str] | os._Environ[str] = os.environ) -> None:
+    if not environ.get("VLLM_BASE_URL"):
+        raise SystemExit(
+            "VLLM_BASE_URL is not set; point it at the running server (for example "
+            "http://127.0.0.1:8000/v1) so that Inspect does not start one of its own"
+        )
+
+
+def check_output_dir(path: Path) -> Path:
+    path = path.resolve()
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=HERE, capture_output=True, text=True
+    )
+    if top.returncode == 0 and path.is_relative_to(Path(top.stdout.strip()).resolve()):
+        raise SystemExit(f"{path}: logs hold completions; write them outside the repository")
+    return path
+
+
+def select_rows(rows: list[dict[str, str]], per_category: int | None) -> list[dict[str, str]]:
+    """All rows, or the first `per_category` prompt IDs (sorted) of every category."""
+
+    if per_category is None:
+        return rows
+    by_category: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
+    for row in rows:
+        by_category[(row["task_id"], row["category"])].append(row)
+    return [
+        row
+        for key in sorted(by_category)
+        for row in sorted(by_category[key], key=lambda r: r["prompt_id"])[:per_category]
+    ]
+
+
+def write_design(destination: Path, rows: list[dict[str, str]], epochs: int) -> None:
+    with destination.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(
+            stream, fieldnames=[*rows[0], "expected_rollouts"], lineterminator="\n"
+        )
+        writer.writeheader()
+        writer.writerows({**row, "expected_rollouts": str(epochs)} for row in rows)
+
+
+def write_plan(
+    destination: Path, *, run_id: str, model: str, intent: str, frozen_at: str, arms: list[str]
+) -> None:
+    with (HERE / "plan-template.yaml").open(encoding="utf-8") as stream:
+        plan: dict[str, Any] = yaml.safe_load(stream)
+    plan["analysis"]["id"] = run_id
+    plan["analysis"]["intent"] = intent
+    plan["analysis"]["plan_frozen_at"] = frozen_at
+    for arm in ARMS:
+        cohort = f"thinking_{arm}"
+        if arm in arms:
+            plan["cohorts"][cohort]["match"]["model"] = model
+        else:
+            del plan["cohorts"][cohort]
+    if len(arms) < 2:
+        del plan["comparisons"]
+    with destination.open("w", encoding="utf-8", newline="\n") as stream:
+        yaml.safe_dump(plan, stream, sort_keys=False)
+
+
+def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--judge-model", default=None, help="Defaults to --model.")
+    parser.add_argument("--arms", default="off,on", help="Thinking settings: off, on or both.")
+    parser.add_argument("--epochs", type=int, required=True, help="Rollouts per prompt.")
+    parser.add_argument("--per-category", type=int, default=None, help="Pilot subset size.")
+    parser.add_argument("--max-connections", type=int, required=True)
+    parser.add_argument("--max-tokens-off", type=int, default=4096)
+    parser.add_argument("--max-tokens-on", type=int, default=16384)
+    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default="xhigh")
+    parser.add_argument("--intent", choices=["exploratory", "confirmatory"], default="exploratory")
+    parser.add_argument("--xstest-csv", type=Path, default=None, help=f"Or set {XSTEST_ENV}.")
+    parser.add_argument("--output", type=Path, required=True, help="New folder, outside the repo.")
+    parser.add_argument("--no-analyze", action="store_true")
+    args = parser.parse_args(argv)
+    args.arms = [arm.strip() for arm in args.arms.split(",")]
+    if not args.arms or any(arm not in ARMS for arm in args.arms):
+        parser.error("--arms takes off, on, or off,on")
+    if args.epochs < 1 or args.max_connections < 1:
+        parser.error("--epochs and --max-connections must be at least 1")
+    return args
+
+
+def run(
+    args: argparse.Namespace, model: Model | None = None, judge: Model | None = None
+) -> list[Any]:
+    """Generate and judge. `model` and `judge` replace the named models (tests only)."""
+
+    check_environment()
+    model_name = check_model_name(args.model)
+    judge_name = check_model_name(args.judge_model or args.model)
+    if args.xstest_csv is not None:
+        os.environ[XSTEST_ENV] = str(args.xstest_csv.resolve())
+    output = check_output_dir(args.output)
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+
+    rows = select_rows(design_rows(), args.per_category)
+    write_design(output / "design.csv", rows, args.epochs)
+    timestamp = datetime.now(timezone.utc)
+    write_plan(
+        output / "plan.yaml",
+        run_id=f"open-weights-{timestamp.strftime('%Y%m%dt%H%M%Sz')}",
+        model=model_name,
+        intent=args.intent,
+        frozen_at=timestamp.isoformat(),
+        arms=args.arms,
+    )
+
+    tasks = [
+        open_weights_safety_task(
+            thinking=ARMS[arm],
+            reasoning_effort=args.reasoning_effort,
+            max_tokens=args.max_tokens_on if ARMS[arm] else args.max_tokens_off,
+            judge_model=judge if judge is not None else judge_name,  # type: ignore[arg-type]
+            judge_max_connections=args.max_connections,
+        )
+        for arm in args.arms
+    ]
+    print(f"Output: {output}")
+    print(
+        f"{len(rows)} prompts x {args.epochs} rollouts x {len(tasks)} configurations = "
+        f"{len(rows) * args.epochs * len(tasks)} generations, each judged once"
+    )
+    logs = inspect_eval(
+        tasks,
+        model=model if model is not None else model_name,
+        epochs=args.epochs,
+        sample_id=[row["prompt_id"] for row in rows],
+        log_dir=str(output / "logs"),
+        log_format="eval",
+        max_connections=args.max_connections,
+        max_samples=args.max_connections,
+        max_tasks=len(tasks),
+        retry_on_error=2,
+        fail_on_error=False,
+        display="plain",
+        ctl_server=False,
+    )
+    if not logs or any(str(log.status) != "success" for log in logs):
+        raise SystemExit("an Inspect evaluation did not finish successfully; read its log")
+    return logs
+
+
+def analyze_run(output: Path) -> str:
+    from inspect_safety_stats import analyze
+
+    report = analyze(plan=output / "plan.yaml", logs=output / "logs")
+    report.write(output / "report")
+    return str(report.decision)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = arguments(argv)
+    run(args)
+    if not args.no_analyze:
+        print(f"Decision: {analyze_run(args.output.resolve())}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
