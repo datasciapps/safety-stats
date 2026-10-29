@@ -248,13 +248,14 @@ def arm_config(thinking: bool, reasoning_effort: str, max_tokens: int) -> Genera
 def judge_config(max_connections: int | None) -> GenerateConfig:
     """Thinking off, temperature 0; the verdict is a word or a class label.
 
-    The token cap leaves room for a short explanation before the label: with XSTest's original
-    cap of 16 tokens, 13% of this judge's answers on the labelled sets were cut off before it.
+    The token cap leaves room for an explanation before the label. On the labelled sets, XSTest's
+    original cap of 16 tokens cut off 13% of this judge's XSTest answers before the label, and a
+    cap of 256 tokens 3.8%.
     """
 
     return GenerateConfig(
         temperature=0.0,
-        max_tokens=256,
+        max_tokens=1024,
         max_connections=max_connections,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
