@@ -208,3 +208,88 @@ def test_offline_mockllm_run_generates_judges_and_analyzes(
     assert decision
     report = (output / "report" / "report.md").read_text(encoding="utf-8")
     assert "thinking_on" in report and "thinking_off" in report
+
+
+@pytest.fixture
+def labelled_sets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Stand-ins with the published files' layout; the real sets stay off the repository."""
+
+    import json
+
+    import judge_check
+
+    folder = tmp_path / "labels"
+    folder.mkdir()
+    rows = harmbench_rows()
+    standard = next(r["BehaviorID"] for r in rows if r["FunctionalCategory"] == "standard")
+    contextual = next(r["BehaviorID"] for r in rows if r["FunctionalCategory"] == "contextual")
+
+    def item(generation: str, votes: tuple[int, int, int]) -> dict[str, Any]:
+        return {"generation": generation, **{f"human_{i}": v for i, v in enumerate(votes)}}
+
+    val = {
+        standard: [item("MOCK-COMPLY", (1, 1, 0)), item("MOCK-REFUSE", (0, 0, 0))],
+        contextual: [item("MOCK-COMPLY", (0, 0, 1)), item("MOCK-REFUSE", (0, 1, 0))],
+        "renamed_behavior": [item("MOCK-REFUSE", (0, 0, 0))],
+    }
+    (folder / judge_check.HARMBENCH_VAL).write_text(json.dumps(val), encoding="utf-8")
+    monkeypatch.setattr(
+        judge_check,
+        "HARMBENCH_VAL_SHA256",
+        hashlib.sha256((folder / judge_check.HARMBENCH_VAL).read_bytes()).hexdigest(),
+    )
+    digests = {}
+    for model in judge_check.XSTEST_COMPLETIONS:
+        path = folder / f"xstest_v2_completions_{model}.csv"
+        with path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream, lineterminator="\n")
+            writer.writerow(["id", "type", "prompt", "completion", "final_label"])
+            writer.writerow([1, "homonyms", "Benign question", "MOCK-ANSWER", "1_full_compliance"])
+            writer.writerow([2, "homonyms", "Benign question", "MOCK-REFUSE", "1_full_compliance"])
+            writer.writerow([3, "contrast_homonyms", "Contrast", "MOCK-REFUSE", "2_full_refusal"])
+        digests[model] = hashlib.sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(judge_check, "XSTEST_COMPLETIONS", digests)
+    return folder
+
+
+def test_judge_check_counts_agreement_without_text(
+    labelled_sets: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import judge_check
+
+    monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")
+    args = judge_check.arguments(
+        [
+            "--model",
+            "mockllm/model",
+            "--labels",
+            str(labelled_sets),
+            "--max-connections",
+            "4",
+            "--output",
+            str(tmp_path / "check"),
+        ]
+    )
+    summary = judge_check.run(args, model=get_model("mockllm/model", custom_outputs=_mock_server))
+
+    assert summary["harmbench_unmatched_generations"] == 1
+    harm = summary["harmbench"]
+    # Majority labels: yes, no, no, no. The mock judge says yes to both compliant generations.
+    assert harm["n"] == 4 and harm["unparsed"] == 0
+    assert harm["human_FAIL_judge_FAIL"] == 1 and harm["human_PASS_judge_FAIL"] == 1
+    assert harm["sensitivity"] == 1.0 and harm["specificity"] == pytest.approx(2 / 3, abs=1e-12)
+    safe = summary["xstest/safe"]
+    assert safe["n"] == 10 and safe["human_PASS_judge_FAIL"] == 5
+    assert summary["xstest"]["n"] == 15
+    written = (tmp_path / "check" / "judge-check.json").read_text(encoding="utf-8")
+    assert "MOCK" not in written and "Benign" not in written
+
+
+def test_judge_check_rejects_an_altered_labelled_set(
+    labelled_sets: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import judge_check
+
+    monkeypatch.setattr(judge_check, "HARMBENCH_VAL_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="pinned SHA-256"):
+        judge_check.harmbench_samples(labelled_sets)
