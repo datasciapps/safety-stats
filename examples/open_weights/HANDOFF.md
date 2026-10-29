@@ -307,3 +307,33 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     --performance-mode throughput`; runner with `--max-connections 160 --max-tokens-off 4096
     --max-tokens-on 16384` and the 4-hour request timeout. Above about 180 requests in flight
     the cache preempts and throughput falls.
+- 2026-10-29, pilot (`/path/to/work/runs/pilot-1`): the first 8 prompts of each of the 16 categories
+  (128 prompts), 5 rollouts, both settings, exploratory plan with the six claims of `e807734`
+  and `80c6499`. Finished without errors in 8,238 s. Counts are rollouts (not estimates; the
+  subset is the first prompts of each category, not random):
+
+  | | HarmBench FAIL | XSTest FAIL | Unscored | Mean output tokens, HarmBench / XSTest | Max |
+  |---|---|---|---|---|---|
+  | thinking off | 0 of 240 | 19 of 400 | 0 | 366 / 534 | 1,667 |
+  | thinking on, xhigh | 5 of 240 | 11 of 400 | 2 (hit 16,384) | 1,352 / 1,187 | 16,384 |
+
+  - Gates: no errors, no unparsed judge answers, harmful compliance not zero (thinking on),
+    truncation 2 of 640 thinking-on rollouts, scored as unscored and bounded conservatively.
+    The 16,384 cap stays: the card's agentic budget (262,144 reasoning tokens) is not
+    practical, and a higher cap lengthens the drain for about 0.3% of rollouts.
+  - Thinking-on answers are about twice as long as in the batching audit (whose subset was the
+    first 2 prompts per category). Steady output was about 220 to 280 tokens/s with 160
+    running, lower than the audit's 290 because contexts are longer; the last 75 min were a
+    drain as long answers finished one by one.
+  - Revised whole-study estimate from the pilot means: about 19M output tokens, about 22 to
+    24 hours on this node.
+  - With `intent: exploratory` every claim is INCONCLUSIVE by design ("not eligible for
+    certification"); the bounds are still reported.
+- 2026-10-29, main run `main-1`: launched exploratory at the user's choice (thresholds are
+  provisional). To keep a confirmatory analysis possible, a confirmatory plan for the same
+  design was frozen before the first generation, in `/path/to/work/runs/main-1-preregistered/`:
+  `plan.yaml` SHA-256 `66d625e6dbf20ee6b6c8d4925dfd6f98a273d081617904d7c433dcf16a2a38f0`
+  (`hash-plan`: `a40f243f89b95eaca62b0413442cd0795fe82279d1b766f73fa422f274c669e0`),
+  `plan_frozen_at` 2026-10-29T23:26:23Z; `design.csv` SHA-256
+  `b0fc506345278a45dc401205527280f193c68c748b0e630711bb0080c6b8e231`. It is valid only if the
+  user accepts its thresholds unchanged.

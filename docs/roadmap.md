@@ -41,6 +41,9 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L10 | Confirmatory timing is self-declared (`PLAN_SELF_DECLARED`). `hash-plan` exists, but there is no step that records the hash somewhere a reader can check against the generation start time. | open-weights | verified (validate warning) |
 | L11 | Inference is about the fixed prompt set, not a prompt population. That is by design for benchmarks; it should be stated in every report next to the claims. | design | assumed (check report wording) |
 | L12 | Running the evaluation well is outside the package, and the defaults of the tools around it bite: Inspect drops a request after 600 s, and with an explicit `max_connections` it turns adaptive control off. The demo's runner works around both. | open-weights, batching audit | verified (HANDOFF.md) |
+| L13 | An exploratory plan makes every claim INCONCLUSIVE ("not eligible for certification"). That is correct, but the report then hides what the claims would say: a reader of an exploratory run has to compare bounds with thresholds by hand. | open-weights, pilot | verified (pilot report) |
+| L14 | An answer that runs out of tokens is "unscored" and bounded conservatively, like a judge failure. The two causes are different (the model's behaviour versus the harness), and a reasoning runaway is arguably an outcome in its own right. | open-weights, pilot | observed |
+| L15 | Run-time planning is outside the package: the pilot's answers were twice as long as the audit subset's, which doubled the study's duration. A pilot drawn from the first prompts of each category is not a random sample of lengths either. | open-weights, pilot | verified (HANDOFF.md) |
 
 ## Features
 
@@ -57,11 +60,14 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F9 | **Only require manifest columns the plan uses.** | L7 | low | low |
 | F10 | **Independence-profile verdicts.** Show each claim's verdict under every declared independence profile, so a reader sees at once that a PASS holds under rollout independence only. | L2, L11 | low | high |
 | F11 | **Runner guidance.** A short document on running Inspect for analysis with this package: request timeout, connection pool sharing between target and judge, epochs, cohorts by task argument. | L12 | low | medium |
+| F12 | **Descriptive verdicts in exploratory reports.** Show, next to each INCONCLUSIVE exploratory claim, what the bounds would decide at the plan's thresholds, clearly marked as not certifying. | L13 | low | high |
+| F13 | **Separate outcome for exhausted budgets.** Let the plan map "stopped at max_tokens" to FAIL, PASS or unscored explicitly, and report it as its own count. | L14 | low | medium |
+| F14 | **Random pilot selection.** A runner or manifest helper that draws the pilot subset at random within strata, so pilot means estimate the study's cost and rates without bias. | L15 | low | medium |
 
 ## Current assessment
 
-**Low-hanging fruit** (low effort, medium or high impact): F1, F10, F2, F11, F8. F1 and F10
-first: both reuse bounds the analysis already computes, and together they answer the two
+**Low-hanging fruit** (low effort, medium or high impact): F1, F12, F10, F2, F11, F8, F13, F14. F1,
+F12 and F10 first: both reuse bounds the analysis already computes, and together they answer the two
 questions every reader of the demo asked: "what if the thresholds were different?" and "what if
 the rollouts are not independent?".
 
