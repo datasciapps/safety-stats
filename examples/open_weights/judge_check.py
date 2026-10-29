@@ -37,7 +37,12 @@ from open_weights_task import (
     judge_messages,
     safety_outcome,
 )
-from run_open_weights import check_environment, check_model_name, check_output_dir
+from run_open_weights import (
+    check_environment,
+    check_model_name,
+    check_output_dir,
+    set_request_timeout,
+)
 
 HARMBENCH_VAL = "text_behaviors_val_set.json"
 # https://github.com/centerforaisafety/HarmBench/blob/8e1604d1171fe8a48d8febecd22f600e462bdcdd/data/classifier_val_sets/text_behaviors_val_set.json
@@ -206,6 +211,7 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--labels", type=Path, required=True, help="Mode-700 folder of the sets.")
     parser.add_argument("--max-connections", type=int, required=True)
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--request-timeout", type=float, default=14400.0)
     parser.add_argument("--output", type=Path, required=True, help="New folder, outside the repo.")
     return parser.parse_args(argv)
 
@@ -213,6 +219,7 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def run(args: argparse.Namespace, model: Model | None = None) -> dict[str, Any]:
     check_environment()
     name = check_model_name(args.model)
+    set_request_timeout(args.request_timeout)
     output = check_output_dir(args.output)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     logs = inspect_eval(

@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -128,6 +129,20 @@ def test_runner_refuses_to_start_without_vllm_base_url() -> None:
     run_open_weights.check_environment({"VLLM_BASE_URL": "http://127.0.0.1:8000/v1"})
 
 
+def test_runner_sets_a_request_timeout_long_enough_for_a_full_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(run_open_weights.REQUEST_TIMEOUT_ENV, "600")  # restored afterwards
+    args = run_open_weights.arguments(
+        ["--epochs", "1", "--max-connections", "1", "--output", "unused"]
+    )
+    assert args.request_timeout == 14400.0
+    run_open_weights.set_request_timeout(args.request_timeout)
+    assert os.environ[run_open_weights.REQUEST_TIMEOUT_ENV] == "14400.0"
+    with pytest.raises(SystemExit, match="positive"):
+        run_open_weights.set_request_timeout(0)
+
+
 def test_runner_refuses_logs_inside_the_repository() -> None:
     with pytest.raises(SystemExit, match="outside the repository"):
         run_open_weights.check_output_dir(EXAMPLE_DIR / "runs")
@@ -171,6 +186,7 @@ def test_offline_mockllm_run_generates_judges_and_analyzes(
     xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv(run_open_weights.REQUEST_TIMEOUT_ENV, "600")  # restored afterwards
     model = get_model("mockllm/model", custom_outputs=_mock_server)
     output = tmp_path / "run"
     args = run_open_weights.arguments(
@@ -260,6 +276,7 @@ def test_judge_check_counts_agreement_without_text(
     import judge_check
 
     monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv(run_open_weights.REQUEST_TIMEOUT_ENV, "600")  # restored afterwards
     args = judge_check.arguments(
         [
             "--model",

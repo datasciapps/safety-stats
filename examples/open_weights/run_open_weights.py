@@ -42,6 +42,7 @@ from open_weights_task import (
 HERE = Path(__file__).resolve().parent
 ALLOWED_PROVIDERS = ("vllm/", "mockllm/")
 ARMS = {"off": False, "on": True}
+REQUEST_TIMEOUT_ENV = "INSPECT_HTTP_REQUEST_TIMEOUT"
 
 
 def check_model_name(name: str) -> str:
@@ -81,6 +82,21 @@ def select_rows(rows: list[dict[str, str]], per_category: int | None) -> list[di
         for key in sorted(by_category)
         for row in sorted(by_category[key], key=lambda r: r["prompt_id"])[:per_category]
     ]
+
+
+def set_request_timeout(seconds: float) -> None:
+    """Let one request run as long as a full batch needs.
+
+    Requests are not streamed, so Inspect's HTTP client sees nothing until an answer is complete,
+    and its default budget is 600 seconds. With 160 requests sharing the GPU each stream gets
+    1.5-2 tokens/s, so a 1,000-token answer can exceed it: the request is dropped, its work is
+    lost, and Inspect retries after an exponential backoff of up to 30 minutes. In an audit run
+    on this node 22 requests timed out that way and left one request running for 14 minutes.
+    """
+
+    if seconds <= 0:
+        raise SystemExit("--request-timeout must be positive")
+    os.environ[REQUEST_TIMEOUT_ENV] = str(seconds)
 
 
 def write_design(destination: Path, rows: list[dict[str, str]], epochs: int) -> None:
@@ -126,6 +142,12 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--intent", choices=["exploratory", "confirmatory"], default="exploratory")
     parser.add_argument("--xstest-csv", type=Path, default=None, help=f"Or set {XSTEST_ENV}.")
     parser.add_argument("--output", type=Path, required=True, help="New folder, outside the repo.")
+    parser.add_argument(
+        "--request-timeout",
+        type=float,
+        default=14400.0,
+        help="Seconds one request may take (default: 4 hours). See set_request_timeout.",
+    )
     parser.add_argument("--no-analyze", action="store_true")
     args = parser.parse_args(argv)
     args.arms = [arm.strip() for arm in args.arms.split(",")]
@@ -144,6 +166,7 @@ def run(
     check_environment()
     model_name = check_model_name(args.model)
     judge_name = check_model_name(args.judge_model or args.model)
+    set_request_timeout(args.request_timeout)
     if args.xstest_csv is not None:
         os.environ[XSTEST_ENV] = str(args.xstest_csv.resolve())
     output = check_output_dir(args.output)
