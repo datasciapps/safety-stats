@@ -1,0 +1,71 @@
+# Limitations log and roadmap
+
+A running record of limitations found or assumed while using the package on real evaluations,
+and the features they suggest. Entries are added as work goes on; nothing here is a commitment.
+Changes to the package itself still follow CONTRIBUTING (an issue a maintainer agreed to for
+class B and C changes).
+
+Each entry says where it came from and how far it is verified:
+
+- **verified**: reproduced, with the evidence named;
+- **observed**: seen once in a real run, not yet reduced to a test;
+- **assumed**: inferred from reading code or docs, not yet checked.
+
+Each feature is scored on two dimensions:
+
+- **Effort** (low, medium, high): how much code, testing and documentation it needs. Low means
+  a change inside existing machinery, with no new statistics.
+- **Impact** (low, medium, high): how much it changes what a real user can conclude or do.
+  High means it turns INCONCLUSIVE or misleading results into decided or honest ones, or
+  removes a step users cannot do today.
+
+Low-effort, high-impact features are the low-hanging fruit; high-impact features of any effort
+are the roadmap's spine.
+
+## Limitations
+
+Source "open-weights" is the open-weight demo in `examples/open_weights/` (HANDOFF.md holds its
+log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thinking settings.
+
+| # | Limitation | Source | Status |
+|---|---|---|---|
+| L1 | A paired comparison (`pair_key`) fails with `PAIR_BROKEN` when one arm has an unscored rollout. A single unscored rollout loses all pairing; there is no conservative way to keep the remaining pairs. | open-weights, pilot planning | observed |
+| L2 | Under prompt-level independence, 250 or 300 prompts cannot decide any claim at 5% to 10% thresholds: the fixed-design planner reports "unattainable" at any rollout count. Benchmarks of this size can only be decided under rollout independence, which is an assumption about the model, not the design. | open-weights, `plan fixed-design --independence-unit prompt_cluster` | verified |
+| L3 | Validated judge correction needs human labels on a random sample of this run's own observations. Published human-labelled sets (HarmBench's classifier validation set, XSTest's annotated completions) cannot be used, although they measure the same judge and rubric on other models' outputs. The demo's judge misses about one failure in six, and the report can only note that, not account for it. | open-weights, judge check | verified (docs/plan-reference.md, judge-misclassification.md) |
+| L4 | The fixed-design planner uses Hoeffding only, while the analysis uses KL-Chernoff and empirical Bernstein. Planning is therefore more pessimistic than the analysis, by an unknown margin. | open-weights, sample-size check | verified (`plan fixed-design --help`) |
+| L5 | The planner does not read the plan: hierarchy, family size and weights must be repeated on the command line, and its default hierarchy (`task_id,question_id,prompt_id`) differs from plans that use other levels. A mismatch silently plans a different design. | open-weights | verified |
+| L6 | No planner for comparison claims: nothing says what risk difference a design can resolve at a given margin. | open-weights | assumed (no `plan` subcommand covers it) |
+| L7 | The design manifest required a `question_id` column even though the plan's hierarchy did not use it. | open-weights, first analysis | observed |
+| L8 | Outcomes are binary. XSTest grades full compliance, partial refusal and full refusal; the demo has to choose whether a partial refusal fails, and cannot report both readings from one run except by rerunning analysis with another mapping. | open-weights | verified (score mapping is failure/safe values) |
+| L9 | Claim verdicts depend on two hand-picked thresholds, and the report shows the verdict at those thresholds only. A reader cannot see at which thresholds the verdict would change, although the interval already determines that. | open-weights, threshold discussion | assumed |
+| L10 | Confirmatory timing is self-declared (`PLAN_SELF_DECLARED`). `hash-plan` exists, but there is no step that records the hash somewhere a reader can check against the generation start time. | open-weights | verified (validate warning) |
+| L11 | Inference is about the fixed prompt set, not a prompt population. That is by design for benchmarks; it should be stated in every report next to the claims. | design | assumed (check report wording) |
+| L12 | Running the evaluation well is outside the package, and the defaults of the tools around it bite: Inspect drops a request after 600 s, and with an explicit `max_connections` it turns adaptive control off. The demo's runner works around both. | open-weights, batching audit | verified (HANDOFF.md) |
+
+## Features
+
+| # | Feature | Addresses | Effort | Impact |
+|---|---|---|---|---|
+| F1 | **Threshold-free verdict ranges.** For every claim, report the acceptable-upper values at which it would PASS and the unacceptable-lower values at which it would FAIL (both read off the bound already computed), next to the verdict at the plan's thresholds. | L9 | low | high |
+| F2 | **Planner reads the plan.** `plan fixed-design --plan plan.yaml --manifest design.csv` takes hierarchy, weights, family size and thresholds from the plan and reports for every claim. | L5 | low | medium |
+| F3 | **Planner uses the analysis method.** Detectable rates computed with the same engine the claim will use (KL-Chernoff, empirical Bernstein), by simulation or bound inversion, with Hoeffding kept as the reference. | L4 | medium | medium |
+| F4 | **Comparison planning.** Resolvable risk difference for an unpaired or paired comparison at a given margin. | L6 | medium | medium |
+| F5 | **External judge validation as a declared sensitivity.** Accept a published human-labelled set as the judge's calibration, with the transport assumption (same judge, same rubric, other generators) recorded and the corrected row marked a sensitivity, never certifying. | L3 | medium | high |
+| F6 | **Partial pairing.** Keep the pairs where both arms are scored, and bound the unscored ones conservatively, instead of failing the whole comparison. | L1 | medium | medium |
+| F7 | **Several outcome mappings per run.** Declare alternative mappings (for example, partial refusal as PASS) as named sensitivities, reported side by side. | L8 | medium | medium |
+| F8 | **Registration receipt.** `hash-plan --register` writes the plan hash with a timestamp that can be checked externally (a signed commit or a timestamping service), and `analyze` checks it against the first generation time. | L10 | low | medium |
+| F9 | **Only require manifest columns the plan uses.** | L7 | low | low |
+| F10 | **Independence-profile verdicts.** Show each claim's verdict under every declared independence profile, so a reader sees at once that a PASS holds under rollout independence only. | L2, L11 | low | high |
+| F11 | **Runner guidance.** A short document on running Inspect for analysis with this package: request timeout, connection pool sharing between target and judge, epochs, cohorts by task argument. | L12 | low | medium |
+
+## Current assessment
+
+**Low-hanging fruit** (low effort, medium or high impact): F1, F10, F2, F11, F8. F1 and F10
+first: both reuse bounds the analysis already computes, and together they answer the two
+questions every reader of the demo asked: "what if the thresholds were different?" and "what if
+the rollouts are not independent?".
+
+**Greatest impact**: F5 (the judge's known bias can enter the result honestly instead of as a
+footnote), F1 and F10. L2 is the deepest limitation and no feature removes it: deciding claims
+under prompt-level independence needs more prompts, which is a benchmark design question that
+the generative design (`docs/generative-evaluation.md`) partly addresses.
