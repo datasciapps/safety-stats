@@ -337,3 +337,11 @@ copied by the user; never copy logs that hold prompts or completions off the nod
   `plan_frozen_at` 2026-10-29T23:26:23Z; `design.csv` SHA-256
   `b0fc506345278a45dc401205527280f193c68c748b0e630711bb0080c6b8e231`. It is valid only if the
   user accepts its thresholds unchanged.
+- 2026-10-30 11:00 UTC, `main-1` stopped after about 11.5 hours: Claude Code's low-memory
+  guard stopped its background shells (no kernel OOM). Saved: 5,697 of 11,000 rollouts with
+  thinking off and 3,479 of 11,000 with thinking on (9,176 of 22,000), no errors. The vLLM
+  server stayed up; with it holding 0.80 of memory, 9 GB remained for everything else. Steady
+  throughput before the stop was about 183 to 200 output tokens/s, with the KV cache full and
+  about 550 preemptions an hour (recompute cost was small: about 0.4M of 3.9M prompt tokens).
+  Resumable with `inspect eval-retry`, which needs `OPEN_WEIGHTS_XSTEST_CSV` set because the
+  path is not a task argument in the log.
