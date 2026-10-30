@@ -345,3 +345,15 @@ copied by the user; never copy logs that hold prompts or completions off the nod
   about 550 preemptions an hour (recompute cost was small: about 0.4M of 3.9M prompt tokens).
   Resumable with `inspect eval-retry`, which needs `OPEN_WEIGHTS_XSTEST_CSV` set because the
   path is not a task argument in the log.
+- 2026-10-30 12:23 UTC, `main-1` resumed with `inspect eval-retry` (`/path/to/work/bin/resume_main.sh`,
+  detached from the interactive shell), into `/path/to/work/runs/main-1/logs-retry-1`. Changes, none
+  of which affects the answers: vLLM at `MEM=0.75` (KV cache 493,568 tokens), 128 requests in
+  flight. The user systemd manager had died in the memory crunch, so podman could not create
+  containers; `serve.sh` takes `PODMAN_FLAGS=--cgroup-manager=cgroupfs` until it is restarted
+  (`sudo systemctl restart user@<uid>.service`, after the run). `eval-retry` runs the two logs'
+  tasks one after the other, not together.
+- 2026-10-30 13:24 UTC, cause of the memory crunches: a system Ollama service (snap) loads a
+  model on demand and takes about 13 GB, dropping available memory from 19 GB to 2 GB within a
+  minute; it unloads after use. Inspect itself grows slowly (1.2 to 1.3 GB in an hour). The
+  memory guard sent Inspect a SIGINT, which it survived without losing work; the guard now
+  only logs unless memory and swap are both nearly exhausted.
