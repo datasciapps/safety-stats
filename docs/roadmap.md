@@ -50,6 +50,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L19 | Under prompt-level independence every comparison interval in the main run is close to vacuous: about ±0.26 overall and up to ±1 per category. This is L2 seen in real data; the report shows it only in nested JSON. | open-weights, main run | verified (comparisons.csv `intervals`) |
 | L20 | Upstream, `inspect eval-retry` with several logs runs their tasks one after another, not under `max_tasks`. Resuming a two-arm run lost the cross-arm batching, and the long thinking-on arm ran alone for 19 hours. | open-weights, resume | observed (log: "Running 1 tasks", twice) |
 | L21 | A task input supplied through the environment (the XSTest path) is not recorded in the log, so `eval-retry` silently depends on the environment matching. | open-weights, resume | verified |
+| L22 | The generative paired comparison encodes `Q = (1 + D)/2` the same way as L16, so its weighted path may have the same variance-proxy weakness. | F15 investigation | assumed |
 
 ## Features
 
@@ -69,7 +70,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F12 | **Descriptive verdicts in exploratory reports.** Show, next to each INCONCLUSIVE exploratory claim, what the bounds would decide at the plan's thresholds, clearly marked as not certifying. | L13 | low | high |
 | F13 | **Separate outcome for exhausted budgets.** Let the plan map "stopped at max_tokens" to FAIL, PASS or unscored explicitly, and report it as its own count. | L14 | low | medium |
 | F14 | **Random pilot selection.** A runner or manifest helper that draws the pilot subset at random within strata, so pilot means estimate the study's cost and rates without bias. | L15 | low | medium |
-| F15 | **Comparison method guard.** Validate that sparse comparisons use `weighted_kl_chernoff` (or warn), and investigate L16: why the empirical-Bernstein difference is wider than Hoeffding, and whether the rewrite or the implementation should change. | L16 | low (guard), medium (investigation) | high |
+| F15 | **Empirical-Bernstein variance centered by arm.** Investigated: the variance proxy of `Q = (1 + Δ)/2` was the second moment about 0 or 1 alone, which is large when half the terms sit at each end, so it fell back to the Hoeffding cap. Fix on branch `fix/eb-difference-variance` (`30e87a3`): design-fixed variance centers, by arm for risk differences. Main-run harm comparison: [−0.0124, +0.0702] becomes [+0.0111, +0.0466]. Needs an agreed issue and a second reviewer (class B, less conservative); the guard is no longer needed. | L16 | done on a branch | high |
 | F16 | **Effect localisation summary.** A report section listing the hierarchy nodes whose comparison or risk interval excludes the null or crosses a threshold, with their profile, so a concentrated effect is visible on the first page. | L17 | low | high |
 | F17 | **Judge-error stress for verdicts.** For each claim, the judge sensitivity and specificity at which its verdict would change, computed from the bounds; a declared calibration (F5) then says whether the verdict is robust. | L18, L3 | medium | high |
 
@@ -90,13 +91,13 @@ Updated after the open-weight main run (2026-10-31).
 1. **Judge error in the verdicts** (F17, then F5). The main run's thinnest PASS is within the
    judge's known error, so the most important result currently rests on an unquantified
    assumption.
-2. **Comparison method** (F15). The guard is cheap; the investigation decides whether every
-   empirical-Bernstein comparison in the package is looser than it should be.
+2. **Comparison method** (F15). Fixed on a branch, pending an upstream issue and review; check
+   the generative paired path for the same weakness (L22).
 3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16). They reuse computed
    bounds and answer the questions every reader asked: other thresholds, other independence
    assumptions, and where the effect is.
 4. **Prompt-level independence** (L2, L19). No feature removes it; it needs more prompts per
    category, which the generative design (`docs/generative-evaluation.md`) partly addresses.
 
-**Low-hanging fruit** (low effort, medium or high impact): F15 guard, F16, F1, F12, F10, F2, F13,
+**Low-hanging fruit** (low effort, medium or high impact): F16, F1, F12, F10, F2, F13,
 F11, F8, U2, F14, U3.
