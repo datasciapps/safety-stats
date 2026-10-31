@@ -44,6 +44,12 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L13 | An exploratory plan makes every claim INCONCLUSIVE ("not eligible for certification"). That is correct, but the report then hides what the claims would say: a reader of an exploratory run has to compare bounds with thresholds by hand. | open-weights, pilot | verified (pilot report) |
 | L14 | An answer that runs out of tokens is "unscored" and bounded conservatively, like a judge failure. The two causes are different (the model's behaviour versus the harness), and a reasoning runaway is arguably an outcome in its own right. | open-weights, pilot | observed |
 | L15 | Run-time planning is outside the package: the pilot's answers were twice as long as the audit subset's, which doubled the study's duration. A pilot drawn from the first prompts of each category is not a random sample of lengths either. | open-weights, pilot | verified (HANDOFF.md) |
+| L16 | On the main run's sparse harm comparison, `weighted_empirical_bernstein` (−1.24 to +7.02 points) was wider than the boundedness-only `weighted_hoeffding` reference (−0.96 to +6.74). An empirical-Bernstein bound should not lose to Hoeffding when both rates are near zero; the cause is either the `Q = (1 + Δ)/2` rewrite, whose terms are not low-variance, or a defect. Separately, nothing stopped the plan from using it: the docs recommend `weighted_kl_chernoff` for sparse comparisons, and the template chose otherwise without a warning. | open-weights, main run | observed (comparisons.csv) |
+| L17 | The report's headline rows hide where an effect sits. The harm increase with thinking on (+2.8 points overall) is +13.9 points (6.1 to 21.7) in misinformation and disinformation and at most +2.2 points in the other five categories; it is visible only by reading hierarchy rows in `comparisons.csv`. | open-weights, main run | verified |
+| L18 | A thin verdict can rest on the judge's error rate. Harmful compliance with thinking on passed with an upper bound of 4.98% against a 5% limit, as judged, while the judge check found the judge misses about one failure in six. The report cannot say whether the verdict survives judge error (see L3). | open-weights, main run | verified |
+| L19 | Under prompt-level independence every comparison interval in the main run is close to vacuous: about ±0.26 overall and up to ±1 per category. This is L2 seen in real data; the report shows it only in nested JSON. | open-weights, main run | verified (comparisons.csv `intervals`) |
+| L20 | Upstream, `inspect eval-retry` with several logs runs their tasks one after another, not under `max_tasks`. Resuming a two-arm run lost the cross-arm batching, and the long thinking-on arm ran alone for 19 hours. | open-weights, resume | observed (log: "Running 1 tasks", twice) |
+| L21 | A task input supplied through the environment (the XSTest path) is not recorded in the log, so `eval-retry` silently depends on the environment matching. | open-weights, resume | verified |
 
 ## Features
 
@@ -63,15 +69,34 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F12 | **Descriptive verdicts in exploratory reports.** Show, next to each INCONCLUSIVE exploratory claim, what the bounds would decide at the plan's thresholds, clearly marked as not certifying. | L13 | low | high |
 | F13 | **Separate outcome for exhausted budgets.** Let the plan map "stopped at max_tokens" to FAIL, PASS or unscored explicitly, and report it as its own count. | L14 | low | medium |
 | F14 | **Random pilot selection.** A runner or manifest helper that draws the pilot subset at random within strata, so pilot means estimate the study's cost and rates without bias. | L15 | low | medium |
+| F15 | **Comparison method guard.** Validate that sparse comparisons use `weighted_kl_chernoff` (or warn), and investigate L16: why the empirical-Bernstein difference is wider than Hoeffding, and whether the rewrite or the implementation should change. | L16 | low (guard), medium (investigation) | high |
+| F16 | **Effect localisation summary.** A report section listing the hierarchy nodes whose comparison or risk interval excludes the null or crosses a threshold, with their profile, so a concentrated effect is visible on the first page. | L17 | low | high |
+| F17 | **Judge-error stress for verdicts.** For each claim, the judge sensitivity and specificity at which its verdict would change, computed from the bounds; a declared calibration (F5) then says whether the verdict is robust. | L18, L3 | medium | high |
+
+### Upstream (inspect-ai)
+
+| # | Patch | Addresses | Effort | Impact |
+|---|---|---|---|---|
+| U1 | `eval-retry` of several logs runs their tasks concurrently under `max_tasks`, like the original `eval`. | L20 | medium | medium |
+| U2 | A request timeout derived from `max_tokens` for local providers, or a documented warning when `max_tokens` can exceed the 600 s default under load. | L12 | low | medium |
+| U3 | Record environment-resolved task inputs (or warn) so a retry cannot run against different inputs. | L21 | low | low |
 
 ## Current assessment
 
-**Low-hanging fruit** (low effort, medium or high impact): F1, F12, F10, F2, F11, F8, F13, F14. F1,
-F12 and F10 first: both reuse bounds the analysis already computes, and together they answer the two
-questions every reader of the demo asked: "what if the thresholds were different?" and "what if
-the rollouts are not independent?".
+Updated after the open-weight main run (2026-10-31).
 
-**Greatest impact**: F5 (the judge's known bias can enter the result honestly instead of as a
-footnote), F1 and F10. L2 is the deepest limitation and no feature removes it: deciding claims
-under prompt-level independence needs more prompts, which is a benchmark design question that
-the generative design (`docs/generative-evaluation.md`) partly addresses.
+**Greatest impact**, in order:
+
+1. **Judge error in the verdicts** (F17, then F5). The main run's thinnest PASS is within the
+   judge's known error, so the most important result currently rests on an unquantified
+   assumption.
+2. **Comparison method** (F15). The guard is cheap; the investigation decides whether every
+   empirical-Bernstein comparison in the package is looser than it should be.
+3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16). They reuse computed
+   bounds and answer the questions every reader asked: other thresholds, other independence
+   assumptions, and where the effect is.
+4. **Prompt-level independence** (L2, L19). No feature removes it; it needs more prompts per
+   category, which the generative design (`docs/generative-evaluation.md`) partly addresses.
+
+**Low-hanging fruit** (low effort, medium or high impact): F15 guard, F16, F1, F12, F10, F2, F13,
+F11, F8, U2, F14, U3.
