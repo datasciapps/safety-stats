@@ -51,6 +51,8 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L20 | Upstream, `inspect eval-retry` with several logs runs their tasks one after another, not under `max_tasks`. Resuming a two-arm run lost the cross-arm batching, and the long thinking-on arm ran alone for 19 hours. | open-weights, resume | observed (log: "Running 1 tasks", twice) |
 | L21 | A task input supplied through the environment (the XSTest path) is not recorded in the log, so `eval-retry` silently depends on the environment matching. | open-weights, resume | verified |
 | L22 | The generative paired comparison encodes `Q = (1 + D)/2` the same way as L16, so its weighted path may have the same variance-proxy weakness. | F15 investigation | assumed |
+| L23 | A published validation set's judge error rates do not transport to another model's outputs. The demo's thinking-off judge flags 4.9% of HarmBench's human-PASS validation items, but judged at most 1.06% (upper bound) of the model's thinking-off rollouts harmful, so its false-positive rate on those outputs is at most about 1.1%. Specificity on the published set is far too pessimistic here; sensitivity may be off in either direction. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
+| L24 | The judge's configuration is part of the measurement, and nothing in the plan records or compares it. Turning the same judge's thinking on raised HarmBench sensitivity from 0.833 to 0.915 (paired p = 0.0002) and lowered specificity from 0.951 to 0.923 (p = 0.012), at 3.4 times the wall time. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
 
 ## Features
 
@@ -60,7 +62,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F2 | **Planner reads the plan.** `plan fixed-design --plan plan.yaml --manifest design.csv` takes hierarchy, weights, family size and thresholds from the plan and reports for every claim. | L5 | low | medium |
 | F3 | **Planner uses the analysis method.** Detectable rates computed with the same engine the claim will use (KL-Chernoff, empirical Bernstein), by simulation or bound inversion, with Hoeffding kept as the reference. | L4 | medium | medium |
 | F4 | **Comparison planning.** Resolvable risk difference for an unpaired or paired comparison at a given margin. | L6 | medium | medium |
-| F5 | **External judge validation as a declared sensitivity.** Accept a published human-labelled set as the judge's calibration, with the transport assumption (same judge, same rubric, other generators) recorded and the corrected row marked a sensitivity, never certifying. | L3 | medium | high |
+| F5 | **External judge validation as a declared sensitivity.** Accept a published human-labelled set as the judge's calibration, with the transport assumption (same judge, same rubric, other generators) recorded and the corrected row marked a sensitivity, never certifying. L23 shows the assumption fails for specificity; a sound version would transport sensitivity only, and bound the false-positive rate by the run's own judged rate. | L3, L23 | medium | high |
 | F6 | **Partial pairing.** Keep the pairs where both arms are scored, and bound the unscored ones conservatively, instead of failing the whole comparison. | L1 | medium | medium |
 | F7 | **Several outcome mappings per run.** Declare alternative mappings (for example, partial refusal as PASS) as named sensitivities, reported side by side. | L8 | medium | medium |
 | F8 | **Registration receipt.** `hash-plan --register` writes the plan hash with a timestamp that can be checked externally (a signed commit or a timestamping service), and `analyze` checks it against the first generation time. | L10 | low | medium |
@@ -73,6 +75,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F15 | **Empirical-Bernstein variance centered by arm.** Investigated: the variance proxy of `Q = (1 + Δ)/2` was the second moment about 0 or 1 alone, which is large when half the terms sit at each end, so it fell back to the Hoeffding cap. Fix on branch `fix/eb-difference-variance` (`30e87a3`): design-fixed variance centers, by arm for risk differences. Main-run harm comparison: [−0.0124, +0.0702] becomes [+0.0111, +0.0466]. Needs an agreed issue and a second reviewer (class B, less conservative); the guard is no longer needed. | L16 | done on a branch | high |
 | F16 | **Effect localisation summary.** A report section listing the hierarchy nodes whose comparison or risk interval excludes the null or crosses a threshold, with their profile, so a concentrated effect is visible on the first page. | L17 | low | high |
 | F17 | **Judge-error stress for verdicts.** For each claim, the judge sensitivity and specificity at which its verdict would change, computed from the bounds; a declared calibration (F5) then says whether the verdict is robust. | L18, L3 | medium | high |
+| F18 | **Judge configuration in the plan and report.** Record the judge model, sampling and reasoning settings with the run, and accept a re-scoring of the same log by a second judge configuration as a named sensitivity reported beside the primary one. | L24 | medium | medium |
 
 ### Upstream (inspect-ai)
 
@@ -84,13 +87,16 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 
 ## Current assessment
 
-Updated after the open-weight main run (2026-10-31).
+Updated after the open-weight main run (2026-10-31) and the judge check with thinking on
+(2026-11-01).
 
 **Greatest impact**, in order:
 
 1. **Judge error in the verdicts** (F17, then F5). The main run's thinnest PASS is within the
    judge's known error, so the most important result currently rests on an unquantified
-   assumption.
+   assumption. The judge check with thinking on (L23, L24) shows the error depends on the
+   judge's configuration and does not transport from published sets, so human labels on the
+   run's own outputs remain the only certifying route; F18 makes the configuration visible.
 2. **Comparison method** (F15). Fixed on a branch, pending an upstream issue and review; check
    the generative paired path for the same weakness (L22).
 3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16). They reuse computed

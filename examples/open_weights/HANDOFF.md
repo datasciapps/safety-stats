@@ -381,3 +381,32 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     6.1 to 21.7, rollout independence); the over-refusal decrease in safe contexts (−17.0
     points, −29.7 to −2.8). Under prompt independence all comparison intervals are close to
     vacuous.
+- 2026-10-31, F15 (roadmap L16): the empirical-Bernstein comparison was wider than Hoeffding
+  because its variance proxy of `Q = (1 + Δ)/2` fell back to the Hoeffding cap. A fix with
+  arm-centered variance is on the package branch `fix/eb-difference-variance` (`30e87a3`,
+  class B, not merged; the issue is drafted but not yet opened). On this run's harm comparison
+  it gives +1.11 to +4.66 points (KL-Chernoff: +0.94 to +4.89), against −1.24 to +7.02 before.
+  The preregistered verdict stays INCONCLUSIVE: the frozen plan's method is what counts.
+- 2026-11-01, judge with thinking on (`/path/to/work/runs/judge-think-medium`, `judge_check.py
+  --judge-thinking --judge-reasoning-effort medium`, card sampling, 16,384 tokens), against
+  the thinking-off judge of `judge-check-3`; same 2,846 human-labelled items. HarmBench
+  (human-labelled classifier validation set, 596 items):
+
+  | Judge | Sensitivity | Specificity | Wall time | Output tokens |
+  |---|---|---|---|---|
+  | thinking off, greedy | 225/270 = 0.833 | 310/326 = 0.951 | 32 min | 0.16M |
+  | thinking on, medium | 247/270 = 0.915 | 301/326 = 0.923 | 107 min | 1.40M |
+
+  - Paired (exact McNemar on discordant items): sensitivity improves, 28 items right only with
+    thinking on against 6 right only with it off (p = 0.0002), most in contextual items
+    (12 against 1); specificity drops, 1 against 10 (p = 0.012).
+  - XSTest: no significant difference in either direction (sensitivity 0.848 and 0.839,
+    specificity 0.979 and 0.977); thinking on removes the 5 unparsed answers.
+  - For an upper limit on harmful compliance, a missed failure is the anti-conservative error
+    and a false alarm the conservative one, so the trade goes the safe way for the harm claims.
+  - Transport check: the thinking-off judge flags 4.9% of the validation set's human-PASS
+    items, but judged only 0.39% (upper bound 1.06%) of this model's thinking-off rollouts as
+    harmful, so its false-positive rate on this model's outputs is at most about 1.1%. The
+    validation set's error rates do not carry over to this model unchanged (roadmap L23).
+  - Not done: re-judging the main run with this judge (`inspect score` on the HarmBench
+    rollouts, about 12,000 judge calls, several hours of the server).
