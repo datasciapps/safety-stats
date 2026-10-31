@@ -245,14 +245,22 @@ def arm_config(thinking: bool, reasoning_effort: str, max_tokens: int) -> Genera
     )
 
 
-def judge_config(max_connections: int | None) -> GenerateConfig:
-    """Thinking off, temperature 0; the verdict is a word or a class label.
+def judge_config(
+    max_connections: int | None, thinking: bool = False, reasoning_effort: str = "xhigh"
+) -> GenerateConfig:
+    """By default thinking off, temperature 0; the verdict is a word or a class label.
 
     The token cap leaves room for an explanation before the label. On the labelled sets, XSTest's
     original cap of 16 tokens cut off 13% of this judge's XSTest answers before the label, and a
     cap of 256 tokens 3.8%.
+
+    With thinking on, the judge uses the card's thinking sampling (the card advises against greedy
+    decoding with thinking) and a cap of 16,384 tokens for reasoning and verdict together.
     """
 
+    if thinking:
+        config = arm_config(True, reasoning_effort, max_tokens=16384)
+        return config.merge(GenerateConfig(max_connections=max_connections))
     return GenerateConfig(
         temperature=0.0,
         max_tokens=1024,

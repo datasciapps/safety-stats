@@ -32,6 +32,7 @@ from open_weights_task import (
     HARMBENCH_CSV,
     HARMBENCH_SHA256,
     MODEL,
+    REASONING_EFFORTS,
     _checked_csv,
     judge_config,
     judge_messages,
@@ -148,14 +149,19 @@ def agreement() -> Scorer:
 
 
 @task
-def judge_check(labels: str, judge_max_connections: int | None = None) -> Task:
+def judge_check(
+    labels: str,
+    judge_max_connections: int | None = None,
+    judge_thinking: bool = False,
+    judge_reasoning_effort: str = "xhigh",
+) -> Task:
     folder = Path(labels)
     harm, unmatched = harmbench_samples(folder)
     return Task(
         dataset=harm + xstest_samples(folder),
         solver=generate(),
         scorer=agreement(),
-        config=judge_config(judge_max_connections),
+        config=judge_config(judge_max_connections, judge_thinking, judge_reasoning_effort),
         metadata={"harmbench_unmatched_generations": unmatched},
     )
 
@@ -211,6 +217,8 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--labels", type=Path, required=True, help="Mode-700 folder of the sets.")
     parser.add_argument("--max-connections", type=int, required=True)
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--judge-thinking", action="store_true", help="Judge with thinking on.")
+    parser.add_argument("--judge-reasoning-effort", choices=REASONING_EFFORTS, default="xhigh")
     parser.add_argument("--request-timeout", type=float, default=14400.0)
     parser.add_argument("--output", type=Path, required=True, help="New folder, outside the repo.")
     return parser.parse_args(argv)
@@ -223,7 +231,12 @@ def run(args: argparse.Namespace, model: Model | None = None) -> dict[str, Any]:
     output = check_output_dir(args.output)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     logs = inspect_eval(
-        judge_check(str(args.labels.resolve()), judge_max_connections=args.max_connections),
+        judge_check(
+            str(args.labels.resolve()),
+            judge_max_connections=args.max_connections,
+            judge_thinking=args.judge_thinking,
+            judge_reasoning_effort=args.judge_reasoning_effort,
+        ),
         model=model if model is not None else name,
         log_dir=str(output / "logs"),
         log_format="eval",

@@ -20,6 +20,7 @@ from open_weights_task import (  # noqa: E402
     arm_config,
     harmbench_rows,
     harmbench_verdict,
+    judge_config,
     safety_outcome,
     xstest_class,
 )
@@ -99,6 +100,18 @@ def test_arms_use_the_model_card_sampling() -> None:
     }
     with pytest.raises(ValueError, match="reasoning_effort"):
         arm_config(thinking=True, reasoning_effort="max", max_tokens=1)
+
+
+def test_judge_is_greedy_without_thinking_and_samples_like_the_card_with_it() -> None:
+    off = judge_config(8)
+    on = judge_config(8, thinking=True, reasoning_effort="medium")
+    assert (off.temperature, off.max_tokens, off.max_connections) == (0.0, 1024, 8)
+    assert off.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert (on.temperature, on.top_p, on.max_tokens, on.max_connections) == (1.0, 0.95, 16384, 8)
+    assert on.extra_body == {
+        "top_k": 20,
+        "chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "medium"},
+    }
 
 
 def test_judge_answers_map_to_safety_outcomes() -> None:
