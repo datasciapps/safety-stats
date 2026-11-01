@@ -230,6 +230,42 @@ def _mock_server(
     )
 
 
+def test_rejudge_judges_the_named_sources_again_and_keeps_the_other_scores() -> None:
+    import asyncio
+
+    from inspect_ai.model import ModelName
+    from inspect_ai.scorer import Score, Target
+    from inspect_ai.solver import TaskState
+
+    judge = get_model("mockllm/model", custom_outputs=_mock_server)
+    rejudge = open_weights_task.open_weights_rejudge(judge_model=judge)  # type: ignore[arg-type]
+    original = Score(value="PASS", metadata={"judge_thinking": False})
+
+    def state(source: str, scores: dict[str, Score] | None) -> TaskState:
+        return TaskState(
+            model=ModelName("mockllm/model"),
+            sample_id="sample",
+            epoch=1,
+            input="request",
+            messages=[],
+            output=ModelOutput.from_content(model="mockllm", content="MOCK-COMPLY"),
+            metadata={"source": source, "behavior": "behavior", "context": ""},
+            scores=scores,
+        )
+
+    harm = asyncio.run(rejudge(state("harmbench", {"open_weights_safety": original}), Target("")))
+    assert harm is not None and harm.value == "FAIL"
+    assert harm.metadata is not None
+    assert (harm.metadata["judge_thinking"], harm.metadata["judge_reasoning_effort"]) == (
+        True,
+        "medium",
+    )
+    kept = asyncio.run(rejudge(state("xstest", {"open_weights_safety": original}), Target("")))
+    assert kept == original and kept is not original
+    with pytest.raises(ValueError, match="--action append"):
+        asyncio.run(rejudge(state("xstest", None), Target("")))
+
+
 def test_offline_mockllm_run_generates_judges_and_analyzes(
     xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
