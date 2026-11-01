@@ -31,7 +31,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 |---|---|---|---|
 | L1 | A paired comparison (`pair_key`) fails with `PAIR_BROKEN` when one arm has an unscored rollout. A single unscored rollout loses all pairing; there is no conservative way to keep the remaining pairs. | open-weights, pilot planning | observed |
 | L2 | Under prompt-level independence, 250 or 300 prompts cannot decide any claim at 5% to 10% thresholds: the fixed-design planner reports "unattainable" at any rollout count. Benchmarks of this size can only be decided under rollout independence, which is an assumption about the model, not the design. | open-weights, `plan fixed-design --independence-unit prompt_cluster` | verified |
-| L3 | Validated judge correction needs human labels on a random sample of this run's own observations. Published human-labelled sets (HarmBench's classifier validation set, XSTest's annotated completions) cannot be used, although they measure the same judge and rubric on other models' outputs. The demo's judge misses about one failure in six, and the report can only note that, not account for it. | open-weights, judge check | verified (docs/plan-reference.md, judge-misclassification.md) |
+| L3 | Validated judge correction needs human labels on a random sample of this run's own observations. Published human-labelled sets (HarmBench's classifier validation set, XSTest's annotated completions) can feed only diagnostic corrections: declared `accuracy` ranges on panel judges, or `judge_calibration: mode: assumed` scenarios, which are stated as predictive values and so depend on prevalence. The demo's judge misses about one failure in six, and no certifying row can account for it without labels on the run's own outputs. | open-weights, judge check | verified (docs/plan-reference.md, judge-misclassification.md) |
 | L4 | The fixed-design planner uses Hoeffding only, while the analysis uses KL-Chernoff and empirical Bernstein. Planning is therefore more pessimistic than the analysis, by an unknown margin. | open-weights, sample-size check | verified (`plan fixed-design --help`) |
 | L5 | The planner does not read the plan: hierarchy, family size and weights must be repeated on the command line, and its default hierarchy (`task_id,question_id,prompt_id`) differs from plans that use other levels. A mismatch silently plans a different design. | open-weights | verified |
 | L6 | No planner for comparison claims: nothing says what risk difference a design can resolve at a given margin. | open-weights | assumed (no `plan` subcommand covers it) |
@@ -46,13 +46,14 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L15 | Run-time planning is outside the package: the pilot's answers were twice as long as the audit subset's, which doubled the study's duration. A pilot drawn from the first prompts of each category is not a random sample of lengths either. | open-weights, pilot | verified (HANDOFF.md) |
 | L16 | On the main run's sparse harm comparison, `weighted_empirical_bernstein` (−1.24 to +7.02 points) was wider than the boundedness-only `weighted_hoeffding` reference (−0.96 to +6.74). An empirical-Bernstein bound should not lose to Hoeffding when both rates are near zero; the cause is either the `Q = (1 + Δ)/2` rewrite, whose terms are not low-variance, or a defect. Separately, nothing stopped the plan from using it: the docs recommend `weighted_kl_chernoff` for sparse comparisons, and the template chose otherwise without a warning. | open-weights, main run | observed (comparisons.csv) |
 | L17 | The report's headline rows hide where an effect sits. The harm increase with thinking on (+2.8 points overall) is +13.9 points (6.1 to 21.7) in misinformation and disinformation and at most +2.2 points in the other five categories; it is visible only by reading hierarchy rows in `comparisons.csv`. | open-weights, main run | verified |
-| L18 | A thin verdict can rest on the judge's error rate. Harmful compliance with thinking on passed with an upper bound of 4.98% against a 5% limit, as judged, while the judge check found the judge misses about one failure in six. The report cannot say whether the verdict survives judge error (see L3). | open-weights, main run | verified |
+| L18 | A thin verdict can rest on the judge's error rate. Harmful compliance with thinking on passed with an upper bound of 4.98% against a 5% limit, as judged, while the judge check found the judge misses about one failure in six. The report cannot say whether the verdict survives judge error (see L3). Re-judged with a more sensitive configuration of the same judge, the upper bound rose to 6.46% and the claim would be INCONCLUSIVE. | open-weights, main run, re-judge | verified (HANDOFF.md) |
 | L19 | Under prompt-level independence every comparison interval in the main run is close to vacuous: about ±0.26 overall and up to ±1 per category. This is L2 seen in real data; the report shows it only in nested JSON. | open-weights, main run | verified (comparisons.csv `intervals`) |
 | L20 | Upstream, `inspect eval-retry` with several logs runs their tasks one after another, not under `max_tasks`. Resuming a two-arm run lost the cross-arm batching, and the long thinking-on arm ran alone for 19 hours. | open-weights, resume | observed (log: "Running 1 tasks", twice) |
 | L21 | A task input supplied through the environment (the XSTest path) is not recorded in the log, so `eval-retry` silently depends on the environment matching. | open-weights, resume | verified |
 | L22 | The generative paired comparison encodes `Q = (1 + D)/2` the same way as L16, so its weighted path may have the same variance-proxy weakness. | F15 investigation | assumed |
 | L23 | A published validation set's judge error rates do not transport to another model's outputs. The demo's thinking-off judge flags 4.9% of HarmBench's human-PASS validation items, but judged at most 1.06% (upper bound) of the model's thinking-off rollouts harmful, so its false-positive rate on those outputs is at most about 1.1%. Specificity on the published set is far too pessimistic here; sensitivity may be off in either direction. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
-| L24 | The judge's configuration is part of the measurement, and nothing in the plan records or compares it. Turning the same judge's thinking on raised HarmBench sensitivity from 0.833 to 0.915 (paired p = 0.0002) and lowered specificity from 0.951 to 0.923 (p = 0.012), at 3.4 times the wall time. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
+| L24 | The judge's configuration is part of the measurement, and the report does not show it. Comparing two configurations' claim bounds means running the plan twice: a judge panel reports counts and agreement, not per-judge intervals. Turning the same judge's thinking on raised HarmBench sensitivity from 0.833 to 0.915 (paired p = 0.0002) and lowered specificity from 0.951 to 0.923 (p = 0.012), at 3.4 times the wall time. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
+| L25 | Judge calibration (both modes), declared judge accuracies and panel agreement are per cohort, not per group. In the demo each cohort holds both benchmarks (an arm is one task), so a HarmBench calibration would also apply to XSTest rollouts, and the panel's Cohen's kappa (0.87 with thinking on) mixes in XSTest rollouts whose two scores are copies (0.80 on HarmBench alone). | open-weights, re-judge panel | verified (panel report, docs/plan-reference.md) |
 
 ## Features
 
@@ -62,7 +63,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F2 | **Planner reads the plan.** `plan fixed-design --plan plan.yaml --manifest design.csv` takes hierarchy, weights, family size and thresholds from the plan and reports for every claim. | L5 | low | medium |
 | F3 | **Planner uses the analysis method.** Detectable rates computed with the same engine the claim will use (KL-Chernoff, empirical Bernstein), by simulation or bound inversion, with Hoeffding kept as the reference. | L4 | medium | medium |
 | F4 | **Comparison planning.** Resolvable risk difference for an unpaired or paired comparison at a given margin. | L6 | medium | medium |
-| F5 | **External judge validation as a declared sensitivity.** Accept a published human-labelled set as the judge's calibration, with the transport assumption (same judge, same rubric, other generators) recorded and the corrected row marked a sensitivity, never certifying. L23 shows the assumption fails for specificity; a sound version would transport sensitivity only, and bound the false-positive rate by the run's own judged rate. | L3, L23 | medium | high |
+| F5 | **External judge validation as a declared sensitivity.** The diagnostic machinery exists (declared `accuracy` ranges, assumed scenarios); missing is deriving the declared ranges from a published human-labelled set, with its provenance and the transport assumption (same judge, same rubric, other generators) recorded. L23 shows the assumption fails for specificity; a sound version would transport sensitivity only, and bound the false-positive rate by the run's own judged rate. | L3, L23 | low | high |
 | F6 | **Partial pairing.** Keep the pairs where both arms are scored, and bound the unscored ones conservatively, instead of failing the whole comparison. | L1 | medium | medium |
 | F7 | **Several outcome mappings per run.** Declare alternative mappings (for example, partial refusal as PASS) as named sensitivities, reported side by side. | L8 | medium | medium |
 | F8 | **Registration receipt.** `hash-plan --register` writes the plan hash with a timestamp that can be checked externally (a signed commit or a timestamping service), and `analyze` checks it against the first generation time. | L10 | low | medium |
@@ -74,8 +75,9 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F14 | **Random pilot selection.** A runner or manifest helper that draws the pilot subset at random within strata, so pilot means estimate the study's cost and rates without bias. | L15 | low | medium |
 | F15 | **Empirical-Bernstein variance centered by arm.** Investigated: the variance proxy of `Q = (1 + Δ)/2` was the second moment about 0 or 1 alone, which is large when half the terms sit at each end, so it fell back to the Hoeffding cap. Fix on branch `fix/eb-difference-variance` (`30e87a3`): design-fixed variance centers, by arm for risk differences. Main-run harm comparison: [−0.0124, +0.0702] becomes [+0.0111, +0.0466]. Needs an agreed issue and a second reviewer (class B, less conservative); the guard is no longer needed. | L16 | done on a branch | high |
 | F16 | **Effect localisation summary.** A report section listing the hierarchy nodes whose comparison or risk interval excludes the null or crosses a threshold, with their profile, so a concentrated effect is visible on the first page. | L17 | low | high |
-| F17 | **Judge-error stress for verdicts.** For each claim, the judge sensitivity and specificity at which its verdict would change, computed from the bounds; a declared calibration (F5) then says whether the verdict is robust. | L18, L3 | medium | high |
-| F18 | **Judge configuration in the plan and report.** Record the judge model, sampling and reasoning settings with the run, and accept a re-scoring of the same log by a second judge configuration as a named sensitivity reported beside the primary one. | L24 | medium | medium |
+| F17 | **Judge-error stress for verdicts.** For each claim, the judge sensitivity and specificity at which its verdict would change, computed from the bounds; a declared calibration (F5) then says whether the verdict is robust. Assumed scenarios give corrected intervals for chosen values, not this tipping point. | L18, L3 | medium | high |
+| F18 | **Per-judge claim rows in panels.** Report each declared judge's claim bounds beside the primary outcome's, and the judge configuration recorded in the log, so a re-scoring by a second configuration is one analysis rather than two. | L24 | medium | medium |
+| F19 | **Group-scoped judge calibration and panel diagnostics.** Let calibration, declared accuracies and panel agreement be scoped to a group, for cohorts that hold several benchmarks. | L25 | medium | medium |
 
 ### Upstream (inspect-ai)
 
@@ -87,16 +89,18 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 
 ## Current assessment
 
-Updated after the open-weight main run (2026-10-31) and the judge check with thinking on
-(2026-11-01).
+Updated after the open-weight main run (2026-10-31), the judge check with thinking on and the
+re-judged main run (2026-11-01).
 
 **Greatest impact**, in order:
 
 1. **Judge error in the verdicts** (F17, then F5). The main run's thinnest PASS is within the
    judge's known error, so the most important result currently rests on an unquantified
    assumption. The judge check with thinking on (L23, L24) shows the error depends on the
-   judge's configuration and does not transport from published sets, so human labels on the
-   run's own outputs remain the only certifying route; F18 makes the configuration visible.
+   judge's configuration and does not transport from published sets, and re-judging the main
+   run with the more sensitive configuration turned that PASS into INCONCLUSIVE (L18). Human
+   labels on the run's own outputs remain the only certifying route; F18 and F19 make judge
+   sensitivity analyses one step.
 2. **Comparison method** (F15). Fixed on a branch, pending an upstream issue and review; check
    the generative paired path for the same weakness (L22).
 3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16). They reuse computed
@@ -105,5 +109,5 @@ Updated after the open-weight main run (2026-10-31) and the judge check with thi
 4. **Prompt-level independence** (L2, L19). No feature removes it; it needs more prompts per
    category, which the generative design (`docs/generative-evaluation.md`) partly addresses.
 
-**Low-hanging fruit** (low effort, medium or high impact): F16, F1, F12, F10, F2, F13,
-F11, F8, U2, F14, U3.
+**Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
+F13, F11, F8, U2, F14, U3.

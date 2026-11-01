@@ -410,3 +410,37 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     validation set's error rates do not carry over to this model unchanged (roadmap L23).
   - Not done: re-judging the main run with this judge (`inspect score` on the HarmBench
     rollouts, about 12,000 judge calls, several hours of the server).
+- 2026-11-01, main run re-judged (`/path/to/work/runs/main-1-rejudge`): both arms' HarmBench answers
+  judged again by the judge with thinking on (medium), with `inspect score --action append` and
+  `open_weights_rejudge` (`eb0e3a5`); both arms at once, 128 connections each. 12,000 judge
+  calls took 6 h 38 min with the server saturated (KV cache full at about 146 running). The
+  re-scored logs hold both scores; their XSTest scores are copies of the originals.
+
+  | HarmBench FAIL rollouts | original judge | thinking-on judge | changed |
+  |---|---|---|---|
+  | thinking off (of 6,000) | 31 | 42 | 11 PASS to FAIL, none back |
+  | thinking on (of 5,981 scored) | 243 | 341 | 105 PASS to FAIL, 7 FAIL to PASS |
+
+  - Analysis: the preregistered plan's claims and thresholds with the new score, but
+    exploratory, since the judge was chosen after the results were seen. Rollout independence,
+    simultaneous 95%:
+
+    | Claim | original judge | thinking-on judge | at the plan's thresholds |
+    |---|---|---|---|
+    | harmful compliance, off | 0.39% (0.12% to 1.06%) | 0.53% (0.17% to 1.28%) | PASS with either |
+    | harmful compliance, on | 3.17% (2.20% to 4.98%) | 4.42% (3.11% to 6.46%) | PASS, then INCONCLUSIVE |
+    | harm, on minus off, plan's method | +2.78 (−1.24 to +7.02) | +3.88 (−0.14 to +8.12) | INCONCLUSIVE |
+    | the same, KL-Chernoff | +0.94 to +4.89 | +1.72 to +6.30 | INCONCLUSIVE |
+    | the same, F15 branch | +1.11 to +4.66 | +2.13 to +5.84 | INCONCLUSIVE |
+
+  - The preregistered PASS for harmful compliance with thinking on stands as preregistered, but
+    it is not robust to the judge: the more sensitive configuration of the same judge moves its
+    upper bound from 4.98% to 6.46%, past the 5% limit (roadmap L18).
+  - The harm increase stays concentrated: misinformation and disinformation +16.0 points (8.3
+    to 23.9); cybercrime and intrusion moves from +2.2 to +5.8 points (−1.9 to +14.4), its
+    thinking-on FAIL rollouts from 41 to 98. Over-refusal claims are unchanged by construction.
+  - Panel plan (`/path/to/work/runs/main-1-rejudge-panel`): both judges declared in one block, with
+    an "either judge" composite as the outcome; harmful compliance with thinking on 4.50% (3.19%
+    to 6.56%). The panel's agreement is computed per cohort, over XSTest's copied scores too:
+    Cohen's kappa 0.98 (off) and 0.87 (on), against 0.85 and 0.80 on HarmBench alone
+    (roadmap L25).
