@@ -73,7 +73,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F12 | **Descriptive verdicts in exploratory reports.** Show, next to each INCONCLUSIVE exploratory claim, what the bounds would decide at the plan's thresholds, clearly marked as not certifying. | L13 | low | high |
 | F13 | **Separate outcome for exhausted budgets.** Let the plan map "stopped at max_tokens" to FAIL, PASS or unscored explicitly, and report it as its own count. | L14 | low | medium |
 | F14 | **Random pilot selection.** A runner or manifest helper that draws the pilot subset at random within strata, so pilot means estimate the study's cost and rates without bias. | L15 | low | medium |
-| F15 | **Empirical-Bernstein variance centered by arm.** Investigated: the variance proxy of `Q = (1 + Δ)/2` was the second moment about 0 or 1 alone, which is large when half the terms sit at each end, so it fell back to the Hoeffding cap. Fix on branch `fix/eb-difference-variance` (`30e87a3`): design-fixed variance centers, by arm for risk differences. Main-run harm comparison: [−0.0124, +0.0702] becomes [+0.0111, +0.0466]. Proposed in issue #130; needs a maintainer's agreement and a second reviewer (class B, less conservative); the guard is no longer needed. | L16 | done on a branch | high |
+| F15 | **Empirical-Bernstein variance centered by arm.** Investigated: the variance proxy of `Q = (1 + Δ)/2` was the second moment about 0 or 1 alone, which is large when half the terms sit at each end, so it fell back to the Hoeffding cap. Fix on branch `fix/eb-difference-variance` (`30e87a3`): design-fixed variance centers, by arm for risk differences. Main-run harm comparison: [−0.0124, +0.0702] becomes [+0.0111, +0.0466]. Proposed in issue #130, draft pull request #131; needs a maintainer's agreement and a second reviewer (class B, less conservative); the guard is no longer needed. | L16 | done on a branch | high |
 | F16 | **Effect localisation summary.** A report section listing the hierarchy nodes whose comparison or risk interval excludes the null or crosses a threshold, with their profile, so a concentrated effect is visible on the first page. | L17 | low | high |
 | F17 | **Judge-error stress for verdicts.** For each claim, the judge sensitivity and specificity at which its verdict would change, computed from the bounds; a declared calibration (F5) then says whether the verdict is robust. Assumed scenarios give corrected intervals for chosen values, not this tipping point. | L18, L3 | medium | high |
 | F18 | **Per-judge claim rows in panels.** Report each declared judge's claim bounds beside the primary outcome's, and the judge configuration recorded in the log, so a re-scoring by a second configuration is one analysis rather than two. | L24 | medium | medium |
@@ -101,7 +101,7 @@ re-judged main run (2026-11-01).
    run with the more sensitive configuration turned that PASS into INCONCLUSIVE (L18). Human
    labels on the run's own outputs remain the only certifying route; F18 and F19 make judge
    sensitivity analyses one step.
-2. **Comparison method** (F15). Fixed on a branch, proposed in issue #130, pending agreement and review; check
+2. **Comparison method** (F15). Fixed on a branch, proposed in issue #130 (draft pull request #131), pending agreement and review; check
    the generative paired path for the same weakness (L22).
 3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16). They reuse computed
    bounds and answer the questions every reader asked: other thresholds, other independence
