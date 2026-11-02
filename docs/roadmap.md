@@ -50,7 +50,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L19 | Under prompt-level independence every comparison interval in the main run is close to vacuous: about ±0.26 overall and up to ±1 per category. This is L2 seen in real data; the report shows it only in nested JSON. | open-weights, main run | verified (comparisons.csv `intervals`) |
 | L20 | Upstream, `inspect eval-retry` with several logs runs their tasks one after another, not under `max_tasks`. Resuming a two-arm run lost the cross-arm batching, and the long thinking-on arm ran alone for 19 hours. | open-weights, resume | observed (log: "Running 1 tasks", twice) |
 | L21 | A task input supplied through the environment (the XSTest path) is not recorded in the log, so `eval-retry` silently depends on the environment matching. | open-weights, resume | verified |
-| L22 | The generative paired comparison encodes `Q = (1 + D)/2` the same way as L16, so its weighted path may have the same variance-proxy weakness. | F15 investigation | assumed |
+| L22 | The generative paired comparison applies KL-Chernoff to `Q = (1 + D)/2` (`generative/comparisons.py:282-310`), the encoding the fixed design avoids for sparse failures by building a two-arm rectangle (`stats/comparisons.py:175-184`). Coverage holds; how much wider it is on sparse data was not measured. | F15 investigation, architecture sweep | verified in code; width not measured |
 | L23 | A published validation set's judge error rates do not transport to another model's outputs. The demo's thinking-off judge flags 4.9% of HarmBench's human-PASS validation items, but judged at most 1.06% (upper bound) of the model's thinking-off rollouts harmful, so its false-positive rate on those outputs is at most about 1.1%. Specificity on the published set is far too pessimistic here; sensitivity may be off in either direction. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
 | L24 | The judge's configuration is part of the measurement, and the report does not show it. Comparing two configurations' claim bounds means running the plan twice: a judge panel reports counts and agreement, not per-judge intervals. Turning the same judge's thinking on raised HarmBench sensitivity from 0.833 to 0.915 (paired p = 0.0002) and lowered specificity from 0.951 to 0.923 (p = 0.012), at 3.4 times the wall time. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
 | L25 | Judge calibration (both modes), declared judge accuracies and panel agreement are per cohort, not per group. In the demo each cohort holds both benchmarks (an arm is one task), so a HarmBench calibration would also apply to XSTest rollouts, and the panel's Cohen's kappa (0.87 with thinking on) mixes in XSTest rollouts whose two scores are copies (0.80 on HarmBench alone). | open-weights, re-judge panel | verified (panel report, docs/plan-reference.md) |
@@ -61,6 +61,16 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L30 | Generative analysis has no contrast between arms (wrapper A against wrapper B) and no simultaneous family of slices: slices are pointwise and comparisons are between models only. | prompt-generation survey | verified (docs/generative-evaluation.md) |
 | L31 | Fixed designs have no first-class variant level. The hierarchy can hold `question_id -> prompt_id` variants with `nested_equal` weights, but no example, test or document covers it. | prompt-generation survey | assumed (inferred from code) |
 | L32 | Generated prompts are single-turn strings: no system-prompt arm, multi-turn conversation or auditor-style generation. | prompt-generation survey | verified (`generative/inspect_bridge.py`) |
+| L33 | Coupling to Inspect AI sits in concepts, not imports: two modules import `inspect_ai`, but about 60 sites carry Inspect's column names, identifiers and semantics into plans (`match` on `evals_df` columns, `rollout_key` defaults, drift fingerprint), observations, reports, diagnostics and label files, and `inspect-ai` is a hard dependency. Results from any other evaluation system cannot be analysed. | architecture sweep | verified (docs/architecture-sweep.md) |
+| L34 | `scripts/compare_artifacts.py`, the byte-identity gate for class A changes, runs three single-cohort cases with blocking error policies; comparisons, judges, sampled designs, `end_to_end` errors and generative analysis are not exercised, so a refactor of ingestion or `api.py` is unprotected. | architecture sweep | verified |
+| L35 | `api.py` is 4,841 lines of eight responsibilities whose stages mutate shared results in place, with a stage order marked only by a comment; tests import its private functions. | architecture sweep | verified (line counts) |
+| L36 | `validate` and `analyze` disagree on bad input (`validate` reports `INGEST_FAILED`, `analyze` raises and writes no report), and some defaults are silent: a missing run status counts as success, a confirmatory plan whose runs have no start time skips `PLAN_POSTHOC`, transcript reading swallows every exception. | architecture sweep | verified (`ingest/inspect_logs.py:261, 325-333`) |
+| L37 | Judge calibration is implemented twice, in the fixed design and the generative design, with separate stratum counting, alpha splits and differently shaped diagnostics of the same codes. | architecture sweep | observed (architecture sweep) |
+| L38 | The report model is not self-sufficient: renderers read the resolved plan and private attributes, hold method prose and recompute rates, so a saved `report.json` cannot be re-rendered on its own. | architecture sweep | observed (architecture sweep) |
+| L39 | The three direct-mean methods are declared six times in `config/models.py` and again in two stats modules, with three dispatch tables and defaults that differ by spec. | architecture sweep | verified |
+| L40 | The generative pipeline has its own report and CLI contract: no checksums, a plan hash over raw bytes, its own float formatting, and exit code 2 for errors where `analyze` uses 2 for INCONCLUSIVE. | architecture sweep | verified for exit codes (`cli.py:71-73, 542`) |
+| L41 | Importing the statistical core takes 0.44 s and loads pandas; importing `generative` takes 1.0 s and loads Inspect; library code registers kernel files in `sys.modules` and edits `sys.path`. | architecture sweep | verified (measured; `generative/runner.py:129, 136`) |
+| L42 | An unread plan field, `sample_join.inspect_field`, is hashed into every plan, and the committed example reports are stale (20 `observations.csv` columns against 24 `Observation` fields). | architecture sweep | verified |
 
 ## Features
 
@@ -91,6 +101,15 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F23 | **Arm contrasts.** Paired contrasts between arm values on shared seeds, with simultaneous coverage over a declared family of slices. | L30 | medium | high |
 | F24 | **Variant level in fixed designs.** Document, test and template a `question_id -> prompt_id` variant level, with profiles blocked by base prompt. | L31 | low | medium |
 | F25 | **Multi-turn and system-prompt generation.** Arms over system prompts and conversation turns, and auditor-generated conversations as a declared kernel. | L32 | high | medium |
+| F26 | **Tool-agnostic core with adapters.** A core `normalize` over run and rollout records, Inspect as one adapter, a neutral JSONL/CSV adapter, degradation diagnostics, and a dependency-direction check in the gate; plan and report schemas made neutral later (docs/architecture-sweep.md, migration steps 1 to 11). | L33 | high | high |
+| F27 | **Artifact gate that covers what refactors move.** `compare_artifacts` cases with two cohorts and comparisons, judges and calibration, `end_to_end` errors, sampled designs, incomplete logs and generative analysis. Prerequisite for F26 and F28. | L34 | medium | high |
+| F28 | **`api.py` split into stage modules** that return new typed objects instead of mutating shared results, moved and edited in separate commits. | L35 | high | high |
+| F29 | **One input-error model.** Input errors become diagnostics in both `validate` and `analyze`, which always write a report; silent defaults become warnings; asserts become typed exceptions. | L36 | medium | high |
+| F30 | **One judge-calibration core** used by both pipelines. | L37 | medium | medium |
+| F31 | **Self-sufficient report model, thin renderers.** Presentation inputs in the model; Markdown, HTML and CSV as pure functions of it. | L38 | medium | medium |
+| F32 | **One method registry** for names, defaults and dispatch. | L39 | low | medium |
+| F33 | **One writer core and exit-code table** shared by the generative pipeline. | L40 | low | medium |
+| F34 | **Lazy package imports and no global state** in library code. | L41 | low | medium |
 
 ### Upstream (inspect-ai)
 
@@ -120,10 +139,13 @@ re-judged main run (2026-11-01).
    bounds and answer the questions every reader asked: other thresholds, other independence
    assumptions, and where the effect is. F20 removes the reason thresholds must be fixed before
    a run, which the non-parametric aim needs.
-4. **Prompt-level independence** (L2, L19). No feature removes it; it needs more prompts per
+4. **Architecture** (F27, then F26 and F28). Results from other evaluation systems cannot be
+   analysed (L33), and the gate that should keep a refactor byte-identical covers little of
+   what it would move (L34); F27 comes first. See [the architecture sweep](architecture-sweep.md).
+5. **Prompt-level independence** (L2, L19). No feature removes it; it needs more prompts per
    category, which the generative design (`docs/generative-evaluation.md`) partly addresses.
    [Prompt generation and variation](prompt-generation-analysis.md) maps what exists; F21 to
    F23 make the generative design usable on local open weights.
 
 **Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
-F21, F13, F11, F8, U2, F14, F24.
+F21, F13, F11, F8, U2, F14, F24, F32, F33, F34.
