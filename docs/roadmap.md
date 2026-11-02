@@ -110,4 +110,4 @@ re-judged main run (2026-11-01).
    category, which the generative design (`docs/generative-evaluation.md`) partly addresses.
 
 **Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
-F13, F11, F8, U2, F14, U3.
+F13, F11, F8, U2, F14.
