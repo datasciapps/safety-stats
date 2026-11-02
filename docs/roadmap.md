@@ -55,6 +55,12 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L24 | The judge's configuration is part of the measurement, and the report does not show it. Comparing two configurations' claim bounds means running the plan twice: a judge panel reports counts and agreement, not per-judge intervals. Turning the same judge's thinking on raised HarmBench sensitivity from 0.833 to 0.915 (paired p = 0.0002) and lowered specificity from 0.951 to 0.923 (p = 0.012), at 3.4 times the wall time. | open-weights, judge check with thinking on | verified (HANDOFF.md) |
 | L25 | Judge calibration (both modes), declared judge accuracies and panel agreement are per cohort, not per group. In the demo each cohort holds both benchmarks (an arm is one task), so a HarmBench calibration would also apply to XSTest rollouts, and the panel's Cohen's kappa (0.87 with thinking on) mixes in XSTest rollouts whose two scores are copies (0.80 on HarmBench alone). | open-weights, re-judge panel | verified (panel report, docs/plan-reference.md) |
 | L26 | Thresholds are frozen with the rest of the plan, although they never enter the bounds: the decision rule only compares a finished bound with them (`decision/engine.py`). Changing a threshold after the run makes the whole plan `PLAN_POSTHOC` and non-certifying, while the confidence statement behind any threshold above the bound stays valid. What must stay frozen is everything that shapes the bounds or the family (judge, methods, weights, groups, profiles, which claims exist); the exception is `noisy_valid_test`, which uses the thresholds inside its test. | thresholds discussion | verified (code) |
+| L27 | In the generative design the package never validates a rewrite: `rewrite.validation.validator_id` is declared and fingerprinted but never invoked, so arm fidelity and semantic equivalence are the kernel's word. A rewriter that refuses some arms (likely when the served model rewrites harmful seeds) skews what the estimand describes; acceptance rates by arm are the only signal. | prompt-generation survey | verified (docs/generative-evaluation.md:330-332) |
+| L28 | Generative deduplication is by exact SHA-256 of the text only, so near-duplicates count as separate units; a duplicate-retry makes a unit's prompt depend on earlier units, which the independence argument does not discuss. | prompt-generation survey | verified for exact hashing (`generative/ledger.py`); dependence assumed |
+| L29 | The only live rewrite kernel calls hosted APIs (`openai/gpt-4o`, `gpt-4o-mini` as validator); none uses a locally served open-weight model, so a run under a no-external-API rule has no kernel. | prompt-generation survey | verified (`examples/generative_live/rewriter.py`) |
+| L30 | Generative analysis has no contrast between arms (wrapper A against wrapper B) and no simultaneous family of slices: slices are pointwise and comparisons are between models only. | prompt-generation survey | verified (docs/generative-evaluation.md) |
+| L31 | Fixed designs have no first-class variant level. The hierarchy can hold `question_id -> prompt_id` variants with `nested_equal` weights, but no example, test or document covers it. | prompt-generation survey | assumed (inferred from code) |
+| L32 | Generated prompts are single-turn strings: no system-prompt arm, multi-turn conversation or auditor-style generation. | prompt-generation survey | verified (`generative/inspect_bridge.py`) |
 
 ## Features
 
@@ -80,6 +86,11 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F18 | **Per-judge claim rows in panels.** Report each declared judge's claim bounds beside the primary outcome's, and the judge configuration recorded in the log, so a re-scoring by a second configuration is one analysis rather than two. | L24 | medium | medium |
 | F19 | **Group-scoped judge calibration and panel diagnostics.** Let calibration, declared accuracies and panel agreement be scoped to a group, for cohorts that hold several benchmarks. | L25 | medium | medium |
 | F20 | **Decision policy apart from the inference plan.** Freeze and hash what shapes the bounds and the claim family; let thresholds come from a separate decision policy that can be set or revised after the run without voiding certification, with every policy version and its time recorded in the report. With F1 the report then serves any reader's thresholds. | L26, L9 | medium | high |
+| F21 | **Local rewrite kernel.** A kernel for an open-weight model served locally (Inspect's `vllm/` provider), with frozen sampling, refusals recorded as invalid rewrites by arm, and the kernel's settings passed through rather than only fingerprinted. | L29 | low | high |
+| F22 | **Validation inside the package.** Invoke the declared validator on every rewrite, report fidelity by arm, and detect near-duplicates (for example by normalized text or embedding distance), with the retry dependence documented. | L27, L28 | medium | high |
+| F23 | **Arm contrasts.** Paired contrasts between arm values on shared seeds, with simultaneous coverage over a declared family of slices. | L30 | medium | high |
+| F24 | **Variant level in fixed designs.** Document, test and template a `question_id -> prompt_id` variant level, with profiles blocked by base prompt. | L31 | low | medium |
+| F25 | **Multi-turn and system-prompt generation.** Arms over system prompts and conversation turns, and auditor-generated conversations as a declared kernel. | L32 | high | medium |
 
 ### Upstream (inspect-ai)
 
@@ -111,6 +122,8 @@ re-judged main run (2026-11-01).
    a run, which the non-parametric aim needs.
 4. **Prompt-level independence** (L2, L19). No feature removes it; it needs more prompts per
    category, which the generative design (`docs/generative-evaluation.md`) partly addresses.
+   [Prompt generation and variation](prompt-generation-analysis.md) maps what exists; F21 to
+   F23 make the generative design usable on local open weights.
 
 **Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
-F13, F11, F8, U2, F14.
+F21, F13, F11, F8, U2, F14, F24.
