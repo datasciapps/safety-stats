@@ -521,13 +521,16 @@ def open_weights_safety(
 
 @scorer(metrics=[])
 def open_weights_rejudge(
-    sources: str = "harmbench",
+    sources: str | list[str] = "harmbench",
     judge_model: str = MODEL,
     judge_max_connections: int | None = None,
     judge_thinking: bool = True,
     judge_reasoning_effort: str | None = "medium",
 ) -> Scorer:
-    """Judge the answers from `sources` (comma-separated) again, with another judge configuration.
+    """Judge the answers from `sources` again, with another judge configuration.
+
+    `sources` is one source, several separated by commas, or a list of them: `inspect score
+    -S sources=harmbench,xstest` passes several as a list.
 
     Meant for `inspect score --action append` on a finished log. Answers from other sources keep
     their `open_weights_safety` score, so the new score covers every sample, and a plan that names
@@ -537,7 +540,7 @@ def open_weights_rejudge(
     judged = open_weights_safety(
         judge_model, judge_max_connections, judge_thinking, judge_reasoning_effort
     )
-    rejudged = set(sources.split(","))
+    rejudged = set(sources.split(",") if isinstance(sources, str) else sources)
 
     async def score(state: TaskState, target: Target) -> Score | None:
         if state.metadata["source"] in rejudged:

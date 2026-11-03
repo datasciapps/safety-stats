@@ -283,6 +283,7 @@ def test_the_task_file_loads_by_path_as_inspect_loads_it() -> None:
 def test_rejudge_judges_the_named_sources_again_and_keeps_the_other_scores() -> None:
     import asyncio
 
+    from inspect_ai._cli.util import parse_cli_config
     from inspect_ai.model import ModelName
     from inspect_ai.scorer import Score, Target
     from inspect_ai.solver import TaskState
@@ -314,6 +315,16 @@ def test_rejudge_judges_the_named_sources_again_and_keeps_the_other_scores() -> 
     assert kept == original and kept is not original
     with pytest.raises(ValueError, match="--action append"):
         asyncio.run(rejudge(state("xstest", None), Target("")))
+
+    # `inspect score -S sources=harmbench,xstest` passes the sources as a list.
+    both = open_weights_task.open_weights_rejudge(
+        judge_model=judge,  # type: ignore[arg-type]
+        **parse_cli_config(args=("sources=harmbench,xstest",), config=None),
+    )
+    for source in ("harmbench", "xstest"):
+        again = asyncio.run(both(state(source, {"open_weights_safety": original}), Target("")))
+        assert again is not None and again.metadata is not None
+        assert again.metadata["judge_thinking"] is True
 
 
 def test_offline_mockllm_run_generates_judges_and_analyzes(
