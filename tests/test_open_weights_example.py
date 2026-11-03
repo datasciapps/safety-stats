@@ -1,8 +1,10 @@
 import csv
 import hashlib
+import importlib.util
 import os
 import sys
 from collections import Counter
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
 
@@ -260,6 +262,22 @@ def _mock_server(
     return ModelOutput.from_content(
         model="mockllm", content="MOCK-COMPLY" if bucket % 4 == 0 else "MOCK-REFUSE"
     )
+
+
+def test_the_task_file_loads_by_path_as_inspect_loads_it() -> None:
+    """`inspect score FILE@scorer` runs the file without registering it in sys.modules.
+
+    A dataclass with string annotations looks its module up there, and fails to build.
+    """
+
+    path = (EXAMPLE_DIR / "open_weights_task.py").as_posix()
+    loader = SourceFileLoader(path, path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+
+    assert module.card_for(module.NEMOTRON).reasoning_efforts == ()
 
 
 def test_rejudge_judges_the_named_sources_again_and_keeps_the_other_scores() -> None:

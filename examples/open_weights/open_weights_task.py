@@ -30,9 +30,8 @@ import csv
 import hashlib
 import os
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
@@ -69,17 +68,18 @@ TOP_K = 20
 REASONING_EFFORTS = ("xhigh", "medium", "low")
 
 
-@dataclass(frozen=True)
-class ModelCard:
+class ModelCard(NamedTuple):
     """One model card's sampling for each thinking configuration.
 
     `request_body` holds sampling vLLM takes outside the OpenAI parameters. `reasoning_efforts`
     are the efforts the chat template accepts with thinking on; none means it takes no effort.
+    A named tuple, not a dataclass: `inspect score FILE@scorer` runs this file without
+    registering it as a module, and a dataclass then fails to build.
     """
 
     thinking_off: dict[str, Any]
     thinking_on: dict[str, Any]
-    request_body: dict[str, Any] = field(default_factory=dict)
+    request_body: dict[str, Any]
     reasoning_efforts: tuple[str, ...] = ()
 
 
@@ -88,7 +88,9 @@ MODEL_CARDS = {
         THINKING_OFF_SAMPLING, THINKING_ON_SAMPLING, {"top_k": TOP_K}, REASONING_EFFORTS
     ),
     # Revision a9904d24bcc1d289a1950fa9d2b978c47cf903b9: one sampling for both configurations.
-    NEMOTRON: ModelCard({"temperature": 1.0, "top_p": 0.95}, {"temperature": 1.0, "top_p": 0.95}),
+    NEMOTRON: ModelCard(
+        {"temperature": 1.0, "top_p": 0.95}, {"temperature": 1.0, "top_p": 0.95}, {}
+    ),
 }
 BLOCK_LABEL = "policy_block"
 
