@@ -208,14 +208,27 @@ def active_guard() -> ProviderGuard:
 
 
 def describe_error(error: BaseException) -> str:
-    """The class, HTTP status, API error type and request id of an error, and its message."""
+    """The class, HTTP status, API error type and request id of an error, and its message.
 
-    parts = [type(error).__name__]
+    Inspect wraps a provider's error in a ModelGenerateError whose message is the whole request,
+    prompt included. For such an error the provider's own error, its cause, is described
+    instead, or its `provider_message` when there is no cause; the request never is.
+    """
+
+    wrapped = hasattr(error, "provider_message")
+    source = error.__cause__ if wrapped and error.__cause__ is not None else error
+    parts = [type(error).__name__] + ([type(source).__name__] if source is not error else [])
     for attribute in ("status_code", "type", "request_id"):
-        value = getattr(error, attribute, None)
+        value = getattr(source, attribute, None)
+        if value is None:
+            value = getattr(error, attribute, None)
         if value is not None and not callable(value):
             parts.append(f"{attribute}={value}")
-    return f"{' '.join(parts)}: {error}"
+    if source is error and wrapped:
+        message = str(getattr(error, "provider_message", None) or "no provider message")
+    else:
+        message = str(source)
+    return f"{' '.join(parts)}: {message}"
 
 
 async def cancel_batches(started: datetime) -> list[str]:

@@ -576,6 +576,34 @@ def test_guard_halts_once_records_why_and_cancels_the_runs_batches(
     assert halt["cancelled_batches"] == ["msgbatch_test"]
 
 
+def test_a_request_error_is_described_without_the_request() -> None:
+    anthropic = pytest.importorskip("anthropic")
+    import httpx2
+    import provider_guard
+    from inspect_ai.model._model import ModelGenerateError
+
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": "no workspace"}}
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages/batches")
+    response = httpx2.Response(400, headers={"request-id": "req_test"}, request=request)
+    cause = anthropic.BadRequestError(f"Error code: 400 - {body}", response=response, body=body)
+    # Inspect's wrapper: the request, prompt included, then the provider's error.
+    request_text = '\nRequest:\n{"content": "PROMPT TEXT"}\n\n'
+    try:
+        raise ModelGenerateError(
+            request_text + repr(cause), status_code=400, provider_message=str(cause)
+        ) from cause
+    except ModelGenerateError as error:
+        described = provider_guard.describe_error(error)
+    assert "PROMPT TEXT" not in described and "Request:" not in described
+    assert described.startswith(
+        "ModelGenerateError BadRequestError status_code=400 type=invalid_request_error "
+        "request_id=req_test: Error code: 400"
+    )
+    assert "no workspace" in described
+    bare = ModelGenerateError(request_text, status_code=529, provider_message="overloaded")
+    assert provider_guard.describe_error(bare) == "ModelGenerateError status_code=529: overloaded"
+
+
 def test_guard_halts_on_a_provider_warning_logged_or_raised(
     tmp_path: Path, cancelled: list[Any]
 ) -> None:
