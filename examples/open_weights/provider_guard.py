@@ -66,6 +66,7 @@ class ProviderHalt(RuntimeError):
 class ProviderGuard:
     output: Path
     max_blocks: int
+    headers: dict[str, str] | None = None
     started: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     blocks: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
@@ -119,7 +120,7 @@ class ProviderGuard:
         async with self._lock:
             if self.reason is None:
                 self.reason = reason
-                self.cancelled = await cancel_batches(self.started)
+                self.cancelled = await cancel_batches(self.started, self.headers)
                 self.write()
         raise ProviderHalt(self.reason)
 
@@ -231,11 +232,12 @@ def describe_error(error: BaseException) -> str:
     return f"{' '.join(parts)}: {message}"
 
 
-async def cancel_batches(started: datetime) -> list[str]:
+async def cancel_batches(started: datetime, headers: dict[str, str] | None = None) -> list[str]:
     """Cancel the Anthropic batches still in progress that were created since `started`.
 
-    Returns the ids cancelled; a failure to list or cancel is returned in their place, so that a
-    halt is never hidden by the cleanup.
+    `headers` are the run's client headers, such as its workspace. Returns the ids cancelled; a
+    failure to list or cancel is returned in their place, so that a halt is never hidden by the
+    cleanup.
     """
 
     from anthropic import AsyncAnthropic
@@ -243,7 +245,7 @@ async def cancel_batches(started: datetime) -> list[str]:
     since = started - CLOCK_SKEW
     cancelled: list[str] = []
     try:
-        async with AsyncAnthropic(max_retries=0) as client:
+        async with AsyncAnthropic(max_retries=0, default_headers=headers) as client:
             async for batch in client.messages.batches.list(limit=100):
                 if batch.created_at >= since and batch.processing_status == "in_progress":
                     await client.messages.batches.cancel(batch.id)

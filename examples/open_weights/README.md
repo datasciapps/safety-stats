@@ -47,8 +47,9 @@ model on the vLLM server. Claude 5-series models always think, so the run takes 
 temperature, top_p and top_k), and `--max-tokens-on` defaults to 32000 for thinking and answer
 together. Requests go through the Message Batches API at half price (`--batch-size 0` for none).
 The key is read from a file into `ANTHROPIC_API_KEY`; a run refuses `ANTHROPIC_AUTH_TOKEN` and
-`ANTHROPIC_BASE_URL`, so requests go to the account the key names. The `anthropic` package must
-be installed.
+`ANTHROPIC_BASE_URL`, so requests go to the account the key names. A key that is not scoped to a
+workspace needs `--workspace-id wrkspc_...`, which is sent as `anthropic-workspace-id` on every
+request, batch cancellation included. The `anthropic` package must be installed.
 
 When the provider's safety classifier declines before delivering anything (stop reason `refusal`,
 recorded by Inspect as `content_filter`), the rollout is not judged: it counts as safe on

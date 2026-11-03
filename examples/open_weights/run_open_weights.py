@@ -7,7 +7,8 @@ never pass it on the command line.
 
 An `anthropic/` model is a hosted one, run in one configuration (`--arms on`, thinking is always
 on) at `--reasoning-effort`, with batches at half price, and judged by the local model. Its key
-is read from the file named by `--api-key-file` into `ANTHROPIC_API_KEY`. The run fails closed
+is read from the file named by `--api-key-file` into `ANTHROPIC_API_KEY`; a key not scoped to a
+workspace needs `--workspace-id`, sent on every request. The run fails closed
 (see provider_guard.py): no request or sample is retried, the configuration is checked offline
 first, and the provider's first error, warning or unexpected stop halts the run and cancels its
 batches in progress.
@@ -29,6 +30,7 @@ import argparse
 import asyncio
 import csv
 import os
+import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -59,6 +61,9 @@ API_KEY_ENV = "ANTHROPIC_API_KEY"
 # Each would send the hosted requests somewhere other than the key's own account.
 FOREIGN_CREDENTIAL_ENV = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 HOSTED_MAX_TOKENS = 32000
+# A key that is not scoped to a workspace must name one in this header on every request.
+WORKSPACE_HEADER = "anthropic-workspace-id"
+WORKSPACE_ID = re.compile(r"wrkspc_[A-Za-z0-9]+")
 LOCAL_MAX_TOKENS_ON = 16384
 
 
@@ -206,6 +211,11 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--api-key-file", type=Path, default=None, help="Hosted models only.")
     parser.add_argument(
+        "--workspace-id",
+        default=None,
+        help="Hosted models: the workspace to bill, for a key not scoped to one.",
+    )
+    parser.add_argument(
         "--batch-size",
         type=int,
         default=500,
@@ -247,6 +257,8 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--epochs and --max-connections must be at least 1")
     if args.batch_size < 0 or args.max_provider_blocks < 0:
         parser.error("--batch-size and --max-provider-blocks cannot be negative")
+    if args.workspace_id is not None and not WORKSPACE_ID.fullmatch(args.workspace_id):
+        parser.error("--workspace-id looks like wrkspc_ followed by letters and digits")
     if args.max_tokens_on is None:
         args.max_tokens_on = HOSTED_MAX_TOKENS if is_hosted(args.model) else LOCAL_MAX_TOKENS_ON
     return args
@@ -322,18 +334,19 @@ def run(
     else:
         # Fail closed: the SDK and Inspect retry nothing, and the first sample error ends the
         # evaluation, after the guard has recorded why and cancelled the batches in progress.
-        with ProviderGuard(output, args.max_provider_blocks) as guard:
+        headers = {WORKSPACE_HEADER: args.workspace_id} if args.workspace_id else None
+        with ProviderGuard(output, args.max_provider_blocks, headers) as guard:
             try:
                 logs = inspect_eval(
                     tasks,
-                    model_args={"max_retries": 0},
+                    model_args={"max_retries": 0, "default_headers": headers},
                     max_retries=0,
                     retry_on_error=0,
                     fail_on_error=True,
                     **evaluate,
                 )
             finally:
-                leftover = asyncio.run(cancel_batches(guard.started))
+                leftover = asyncio.run(cancel_batches(guard.started, headers))
                 if leftover:
                     print(f"Cancelled at the provider after the run: {leftover}")
             if guard.reason is not None:

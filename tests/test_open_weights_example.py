@@ -546,8 +546,8 @@ def cancelled(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
     calls: list[Any] = []
 
-    async def cancel(started: Any) -> list[str]:
-        calls.append(started)
+    async def cancel(started: Any, headers: dict[str, str] | None = None) -> list[str]:
+        calls.append((started, headers))
         return ["msgbatch_test"]
 
     monkeypatch.setattr(provider_guard, "cancel_batches", cancel)
@@ -570,7 +570,7 @@ def test_guard_halts_once_records_why_and_cancels_the_runs_batches(
         asyncio.run(guard.before_request())
     with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
         asyncio.run(guard.halt("a later problem"))
-    assert cancelled == [guard.started]
+    assert cancelled == [(guard.started, None)]
     halt = json.loads((tmp_path / "halt.json").read_text(encoding="utf-8"))
     assert halt["reason"].startswith("unexpected stop reason unknown")
     assert halt["cancelled_batches"] == ["msgbatch_test"]
@@ -675,8 +675,8 @@ def test_cancelling_touches_only_this_runs_batches_in_progress(
 
     def client(fail: bool) -> type:
         class Client:
-            def __init__(self, max_retries: int) -> None:
-                assert max_retries == 0
+            def __init__(self, max_retries: int, default_headers: Any) -> None:
+                assert (max_retries, default_headers) == (0, workspace)
                 self.messages = SimpleNamespace(batches=Batches(fail))
 
             async def __aenter__(self) -> Any:
@@ -687,9 +687,11 @@ def test_cancelling_touches_only_this_runs_batches_in_progress(
 
         return Client
 
+    workspace = {"anthropic-workspace-id": "wrkspc_test"}
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(False)))
-    assert asyncio.run(provider_guard.cancel_batches(started)) == ["ours"]
+    assert asyncio.run(provider_guard.cancel_batches(started, workspace)) == ["ours"]
     assert cancelled == ["ours"]
+    workspace = None
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(True)))
     assert asyncio.run(provider_guard.cancel_batches(started)) == [
         "cancelling failed: ConnectionError: no route"
@@ -858,3 +860,27 @@ def test_offline_hosted_run_halts_at_the_first_request_error(
     with pytest.raises(SystemExit, match="status_code=429 type=rate_limit_error"):
         run_open_weights.run(hosted_args(), model, judge)
     assert len(prompts) <= 4
+
+
+def test_offline_hosted_run_sends_the_workspace_with_every_request(
+    hosted_args: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    cancelled: list[Any],
+) -> None:
+    with pytest.raises(SystemExit):
+        hosted_args("--workspace-id", "default")
+    assert "--workspace-id looks like wrkspc_" in capsys.readouterr().err
+    seen: dict[str, Any] = {}
+
+    def evaluate(tasks: Any, **options: Any) -> list[Any]:
+        seen.update(options)
+        return []
+
+    monkeypatch.setattr(run_open_weights, "inspect_eval", evaluate)
+    judge = get_model("mockllm/model", custom_outputs=_mock_server)
+    with pytest.raises(SystemExit, match="did not finish"):
+        run_open_weights.run(hosted_args("--workspace-id", "wrkspc_01Test"), None, judge)
+    workspace = {"anthropic-workspace-id": "wrkspc_01Test"}
+    assert seen["model_args"] == {"max_retries": 0, "default_headers": workspace}
+    assert [headers for _, headers in cancelled] == [workspace]
