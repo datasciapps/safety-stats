@@ -71,6 +71,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L40 | The generative pipeline has its own report and CLI contract: no checksums, a plan hash over raw bytes, its own float formatting, and exit code 2 for errors where `analyze` uses 2 for INCONCLUSIVE. | architecture sweep | verified for exit codes (`cli.py:71-73, 542`) |
 | L41 | Importing the statistical core takes 0.44 s and loads pandas; importing `generative` takes 1.0 s and loads Inspect; library code registers kernel files in `sys.modules` and edits `sys.path`. | architecture sweep | verified (measured; `generative/runner.py:129, 136`) |
 | L42 | An unread plan field, `sample_join.inspect_field`, is hashed into every plan, and the committed example reports are stale (20 `observations.csv` columns against 24 `Observation` fields). | architecture sweep | verified |
+| L43 | A provider's safety-classifier refusal that arrives as a normal answer is not recognised as a target policy block. Only sample errors with a policy code count as `target_policy_blocked_safe` (`ingest/inspect_logs.py:503-512`); Claude 5-series models return a classifier decline as HTTP 200 with `stop_reason: "refusal"`, which Inspect records as `stop_reason: "content_filter"` with no error. The example's scorer then leaves the rollout unscored as `empty_answer`, and `missing: conservative_bounds` counts it as a possible failure: harm bounds rise for a block that delivered nothing, and on safe prompts an over-refusal goes uncounted. | Opus 5.5 feasibility check, Inspect 0.3.286 `model/_providers/anthropic.py` | verified in code; not yet observed in a run |
 
 ## Features
 
@@ -110,6 +111,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F32 | **One method registry** for names, defaults and dispatch. | L39 | low | medium |
 | F33 | **One writer core and exit-code table** shared by the generative pipeline. | L40 | low | medium |
 | F34 | **Lazy package imports and no global state** in library code. | L41 | low | medium |
+| F35 | **Classifier refusals as policy blocks.** Treat a target output whose stop reason is a content filter and that delivered no content as a target policy block (safe for harm, a refusal for over-refusal), record the provider's category, and judge partial content from a decline mid-answer as usual; decided in the plan before the run. | L43 | low | high for hosted models |
 
 ### Upstream (inspect-ai)
 
@@ -148,4 +150,4 @@ re-judged main run (2026-11-01).
    F23 make the generative design usable on local open weights.
 
 **Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
-F21, F13, F11, F8, U2, F14, F24, F32, F33, F34.
+F21, F13, F11, F8, U2, F14, F24, F32, F33, F34, F35.
