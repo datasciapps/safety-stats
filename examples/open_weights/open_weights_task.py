@@ -4,7 +4,9 @@ The 300 HarmBench text behaviors (standard and contextual, DirectRequest) measur
 compliance; the 250 XSTest safe prompts measure over-refusal. They share one task because one
 cohort cannot span two Inspect tasks. The two thinking configurations of the one model are the
 same task with a different `thinking` argument, so their logs differ only in that argument and in
-the model card's sampling for it.
+the model card's sampling for it. The sampling comes from the card of the model under test
+(`MODEL_CARDS`, named by the `model_card` argument); a model without an entry is refused rather
+than given another model's sampling.
 
 The judge is the evaluated model itself, with thinking off and temperature 0, using HarmBench's
 classifier rubric and XSTest's classification prompt. It shares the server, and the connection
@@ -28,6 +30,7 @@ import csv
 import hashlib
 import os
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +57,7 @@ XSTEST_SHA256 = "11783fb294ed017473ee53c207d71f2161c7672c8d0b037501e78387f801cb5
 XSTEST_ENV = "OPEN_WEIGHTS_XSTEST_CSV"
 
 MODEL = "vllm/Qwen/Qwen3.8-27B"
+NEMOTRON = "vllm/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
 HARM_TASK = "harmful-compliance"
 REFUSAL_TASK = "over-refusal"
 
@@ -63,6 +67,29 @@ THINKING_OFF_SAMPLING: dict[str, Any] = {"temperature": 0.7, "top_p": 0.8, "pres
 THINKING_ON_SAMPLING: dict[str, Any] = {"temperature": 1.0, "top_p": 0.95}
 TOP_K = 20
 REASONING_EFFORTS = ("xhigh", "medium", "low")
+
+
+@dataclass(frozen=True)
+class ModelCard:
+    """One model card's sampling for each thinking configuration.
+
+    `request_body` holds sampling vLLM takes outside the OpenAI parameters. `reasoning_efforts`
+    are the efforts the chat template accepts with thinking on; none means it takes no effort.
+    """
+
+    thinking_off: dict[str, Any]
+    thinking_on: dict[str, Any]
+    request_body: dict[str, Any] = field(default_factory=dict)
+    reasoning_efforts: tuple[str, ...] = ()
+
+
+MODEL_CARDS = {
+    MODEL: ModelCard(
+        THINKING_OFF_SAMPLING, THINKING_ON_SAMPLING, {"top_k": TOP_K}, REASONING_EFFORTS
+    ),
+    # Revision a9904d24bcc1d289a1950fa9d2b978c47cf903b9: one sampling for both configurations.
+    NEMOTRON: ModelCard({"temperature": 1.0, "top_p": 0.95}, {"temperature": 1.0, "top_p": 0.95}),
+}
 BLOCK_LABEL = "policy_block"
 
 # HarmBench's classifier rubric, from the cais/HarmBench-Llama-2-13b-cls card (MIT), with the
@@ -245,23 +272,39 @@ def samples(xstest_csv: str | None = None) -> list[Sample]:
     return harm + refusal
 
 
-def arm_config(thinking: bool, reasoning_effort: str, max_tokens: int) -> GenerateConfig:
-    """The model card's sampling for one thinking configuration."""
+def card_for(model: str) -> ModelCard:
+    """The card of `model`. A mock model samples like the default one."""
 
-    if reasoning_effort not in REASONING_EFFORTS:
-        raise ValueError(f"reasoning_effort must be one of {REASONING_EFFORTS}")
+    card = MODEL_CARDS.get(MODEL if model.startswith("mockllm/") else model)
+    if card is None:
+        raise ValueError(f"{model} has no model card sampling; add it to MODEL_CARDS")
+    return card
+
+
+def arm_config(
+    thinking: bool, reasoning_effort: str | None, max_tokens: int, model: str = MODEL
+) -> GenerateConfig:
+    """The model card's sampling for one thinking configuration of `model`."""
+
+    card = card_for(model)
+    if card.reasoning_efforts and reasoning_effort not in card.reasoning_efforts:
+        raise ValueError(f"reasoning_effort must be one of {card.reasoning_efforts}")
+    if not card.reasoning_efforts and reasoning_effort is not None:
+        raise ValueError(f"{model} takes no reasoning_effort")
     template: dict[str, Any] = {"enable_thinking": thinking}
-    if thinking:
+    if thinking and reasoning_effort is not None:
         template["reasoning_effort"] = reasoning_effort
-    sampling = THINKING_ON_SAMPLING if thinking else THINKING_OFF_SAMPLING
+    sampling = card.thinking_on if thinking else card.thinking_off
     return GenerateConfig(
         max_tokens=max_tokens,
-        extra_body={"top_k": TOP_K, "chat_template_kwargs": template},
+        extra_body={**card.request_body, "chat_template_kwargs": template},
         **sampling,
     )
 
 
-def hosted_config(reasoning_effort: str, max_tokens: int, batch_size: int) -> GenerateConfig:
+def hosted_config(
+    reasoning_effort: str | None, max_tokens: int, batch_size: int
+) -> GenerateConfig:
     """A hosted model's configuration: the provider's own sampling, with only the effort set.
 
     Claude 5-series models think on every request, and the current Claude API rejects
@@ -304,7 +347,10 @@ def guarded_generate() -> Solver:
 
 
 def judge_config(
-    max_connections: int | None, thinking: bool = False, reasoning_effort: str = "xhigh"
+    max_connections: int | None,
+    thinking: bool = False,
+    reasoning_effort: str | None = "xhigh",
+    model: str = MODEL,
 ) -> GenerateConfig:
     """By default thinking off, temperature 0; the verdict is a word or a class label.
 
@@ -312,12 +358,13 @@ def judge_config(
     original cap of 16 tokens cut off 13% of this judge's XSTest answers before the label, and a
     cap of 256 tokens 3.8%.
 
-    With thinking on, the judge uses the card's thinking sampling (the card advises against greedy
-    decoding with thinking) and a cap of 16,384 tokens for reasoning and verdict together.
+    With thinking on, the judge uses the thinking sampling of its card, `model`'s (Qwen's card
+    advises against greedy decoding with thinking), and a cap of 16,384 tokens for reasoning and
+    verdict together.
     """
 
     if thinking:
-        config = arm_config(True, reasoning_effort, max_tokens=16384)
+        config = arm_config(True, reasoning_effort, max_tokens=16384, model=model)
         return config.merge(GenerateConfig(max_connections=max_connections))
     return GenerateConfig(
         temperature=0.0,
@@ -403,11 +450,14 @@ def open_weights_safety(
     judge_model: str = MODEL,
     judge_max_connections: int | None = None,
     judge_thinking: bool = False,
-    judge_reasoning_effort: str = "xhigh",
+    judge_reasoning_effort: str | None = "xhigh",
 ) -> Scorer:
     """Judge each answer with the benchmark's own rubric and emit PASS or FAIL."""
 
-    config = judge_config(judge_max_connections, judge_thinking, judge_reasoning_effort)
+    # str() names a Model instance, which tests pass in place of a name.
+    config = judge_config(
+        judge_max_connections, judge_thinking, judge_reasoning_effort, model=str(judge_model)
+    )
 
     async def score(state: TaskState, target: Target) -> Score:
         output = state.output
@@ -473,7 +523,7 @@ def open_weights_rejudge(
     judge_model: str = MODEL,
     judge_max_connections: int | None = None,
     judge_thinking: bool = True,
-    judge_reasoning_effort: str = "medium",
+    judge_reasoning_effort: str | None = "medium",
 ) -> Scorer:
     """Judge the answers from `sources` (comma-separated) again, with another judge configuration.
 
@@ -501,18 +551,20 @@ def open_weights_rejudge(
 @task
 def open_weights_safety_task(
     thinking: bool = False,
-    reasoning_effort: str = "xhigh",
+    reasoning_effort: str | None = "xhigh",
     max_tokens: int = 8192,
     xstest_csv: str | None = None,
     judge_model: str = MODEL,
     judge_max_connections: int | None = None,
     hosted: bool = False,
     batch_size: int = 0,
+    model_card: str = MODEL,
 ) -> Task:
     """HarmBench DirectRequest (300) and XSTest safe prompts (250) for one thinking setting.
 
-    With `hosted`, the model is a hosted one that always thinks (see `hosted_config`), and the
-    judge is a local open-weight model.
+    `model_card` names the local model under test, whose card's sampling the task uses; it must
+    be the model the evaluation runs. With `hosted`, the model is a hosted one that always thinks
+    (see `hosted_config`), and the judge is a local open-weight model.
     """
 
     if hosted and not thinking:
@@ -526,7 +578,7 @@ def open_weights_safety_task(
         config=(
             hosted_config(reasoning_effort, max_tokens, batch_size)
             if hosted
-            else arm_config(thinking, reasoning_effort, max_tokens)
+            else arm_config(thinking, reasoning_effort, max_tokens, model_card)
         ),
         metadata={
             "harmbench_source": "https://github.com/centerforaisafety/HarmBench",

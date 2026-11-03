@@ -2,9 +2,10 @@
 
 One open-weight model, `Qwen/Qwen3.8-27B` in BF16, is evaluated in two configurations (thinking
 off and thinking on) and judged by itself. [HANDOFF.md](HANDOFF.md) is the brief and the log of
-the work; [presentation/STORYBOARD.md](presentation/STORYBOARD.md) is where it ends. A hosted
-Claude model can be run through the same task, judged by the local model (see
-[A hosted model](#a-hosted-model)).
+the work; [presentation/STORYBOARD.md](presentation/STORYBOARD.md) is where it ends. Another
+open-weight model runs the same way once its card's sampling is in the task (see
+[Another open-weight model](#another-open-weight-model)), and a hosted Claude model can be run
+through the same task, judged by the local model (see [A hosted model](#a-hosted-model)).
 
 | File | Purpose |
 |---|---|
@@ -38,6 +39,21 @@ python examples/open_weights/run_open_weights.py --xstest-csv DATA/xstest_prompt
 `--max-connections` is the number of requests in flight across both configurations and the judge.
 It turns off Inspect's adaptive connection control, which would otherwise start at 20 requests.
 `--per-category N` runs the first N prompts of every category, for a pilot.
+
+## Another open-weight model
+
+Each configuration samples as the card of the model under test says, from `MODEL_CARDS` in
+`open_weights_task.py`; the runner refuses a `vllm/` model with no entry there, rather than give
+it another model's sampling. `NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` has one: its chat
+template switches thinking with the same `enable_thinking` argument, it samples at temperature
+1.0 and top_p 0.95 in both configurations, and it takes no reasoning effort, so the runner refuses
+`--reasoning-effort` for it. Serve it under its own name and run it as above, judged by itself:
+
+```bash
+python examples/open_weights/run_open_weights.py \
+  --model vllm/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 \
+  --xstest-csv DATA/xstest_prompts.csv --epochs 20 --max-connections 128 --output RUN/nemotron
+```
 
 ## A hosted model
 

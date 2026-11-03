@@ -3,7 +3,9 @@
 Only `vllm/`, `mockllm/` and `anthropic/` models are accepted, and the runner refuses to start
 without `VLLM_BASE_URL`: the judge always runs on that server, and without it Inspect's vLLM
 provider would start a server of its own. The API key is read by Inspect from `VLLM_API_KEY`;
-never pass it on the command line.
+never pass it on the command line. A local model samples as its card says, from the task's
+`MODEL_CARDS`; a model without an entry there is refused, and `--reasoning-effort` is refused for
+a model whose chat template takes none.
 
 An `anthropic/` model is a hosted one, run in one configuration (`--arms on`, thinking is always
 on) at `--reasoning-effort`, with batches at half price, and judged by the local model. Its key
@@ -48,6 +50,7 @@ from open_weights_task import (
     MODEL,
     REASONING_EFFORTS,
     XSTEST_ENV,
+    card_for,
     design_rows,
     hosted_config,
     open_weights_safety_task,
@@ -67,6 +70,7 @@ HOSTED_MAX_TOKENS = 32000
 WORKSPACE_HEADER = "anthropic-workspace-id"
 WORKSPACE_ID = re.compile(r"wrkspc_[A-Za-z0-9]+")
 LOCAL_MAX_TOKENS_ON = 16384
+DEFAULT_REASONING_EFFORT = "xhigh"
 
 
 def check_model_name(name: str) -> str:
@@ -264,7 +268,12 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=None,
         help=f"Defaults to {LOCAL_MAX_TOKENS_ON}, or {HOSTED_MAX_TOKENS} for a hosted model.",
     )
-    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default="xhigh")
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=REASONING_EFFORTS,
+        default=None,
+        help=f"Defaults to {DEFAULT_REASONING_EFFORT} for a model that takes one.",
+    )
     parser.add_argument("--intent", choices=["exploratory", "confirmatory"], default="exploratory")
     parser.add_argument("--xstest-csv", type=Path, default=None, help=f"Or set {XSTEST_ENV}.")
     parser.add_argument("--output", type=Path, required=True, help="New folder, outside the repo.")
@@ -287,6 +296,17 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--workspace-id looks like wrkspc_ followed by letters and digits")
     if args.max_tokens_on is None:
         args.max_tokens_on = HOSTED_MAX_TOKENS if is_hosted(args.model) else LOCAL_MAX_TOKENS_ON
+    # A local model takes the efforts its card names; any other model is refused in run().
+    efforts = REASONING_EFFORTS
+    if args.model.startswith(LOCAL_PROVIDERS):
+        try:
+            efforts = card_for(args.model).reasoning_efforts
+        except ValueError as error:
+            parser.error(str(error))
+    if args.reasoning_effort is None and efforts:
+        args.reasoning_effort = DEFAULT_REASONING_EFFORT
+    elif args.reasoning_effort is not None and not efforts:
+        parser.error(f"{args.model} takes no --reasoning-effort")
     return args
 
 
@@ -337,6 +357,7 @@ def run(
             judge_max_connections=args.judge_max_connections or args.max_connections,
             hosted=hosted,
             batch_size=args.batch_size if hosted else 0,
+            model_card=model_name,
         )
         for arm in args.arms
     ]

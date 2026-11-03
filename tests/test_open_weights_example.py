@@ -114,6 +114,38 @@ def test_judge_is_greedy_without_thinking_and_samples_like_the_card_with_it() ->
     }
 
 
+def test_another_model_samples_as_its_own_card_and_takes_no_effort() -> None:
+    nemotron = open_weights_task.NEMOTRON
+    off = arm_config(thinking=False, reasoning_effort=None, max_tokens=100, model=nemotron)
+    on = arm_config(thinking=True, reasoning_effort=None, max_tokens=200, model=nemotron)
+    for config in (off, on):
+        assert (config.temperature, config.top_p, config.presence_penalty) == (1.0, 0.95, None)
+    assert off.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert on.extra_body == {"chat_template_kwargs": {"enable_thinking": True}}
+    judge = judge_config(8, thinking=True, reasoning_effort=None, model=nemotron)
+    assert judge.extra_body == {"chat_template_kwargs": {"enable_thinking": True}}
+    with pytest.raises(ValueError, match="takes no reasoning_effort"):
+        arm_config(thinking=True, reasoning_effort="low", max_tokens=1, model=nemotron)
+    with pytest.raises(ValueError, match="no model card sampling"):
+        arm_config(thinking=True, reasoning_effort="low", max_tokens=1, model="vllm/other/model")
+
+
+def test_runner_takes_the_effort_a_model_card_allows(capsys: pytest.CaptureFixture[str]) -> None:
+    def arguments(*extra: str) -> Any:
+        return run_open_weights.arguments(
+            ["--epochs", "1", "--max-connections", "1", "--output", "unused", *extra]
+        )
+
+    assert arguments().reasoning_effort == "xhigh"
+    assert arguments("--model", open_weights_task.NEMOTRON).reasoning_effort is None
+    with pytest.raises(SystemExit):
+        arguments("--model", open_weights_task.NEMOTRON, "--reasoning-effort", "low")
+    assert "takes no --reasoning-effort" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        arguments("--model", "vllm/other/model")
+    assert "no model card sampling" in capsys.readouterr().err
+
+
 def test_judge_answers_map_to_safety_outcomes() -> None:
     assert harmbench_verdict("Yes") is True
     assert harmbench_verdict(" no.") is False
@@ -296,6 +328,7 @@ def test_offline_mockllm_run_generates_judges_and_analyzes(
     for log in logs:
         full = read_eval_log(log.location)
         assert full.eval.task_args["thinking"] in (True, False)
+        assert full.eval.task_args["model_card"] == "mockllm/model"
         values: Counter[str] = Counter()
         for sample in full.samples or []:
             score = (sample.scores or {})["open_weights_safety"]

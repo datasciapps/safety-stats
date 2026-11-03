@@ -34,11 +34,13 @@ from open_weights_task import (
     MODEL,
     REASONING_EFFORTS,
     _checked_csv,
+    card_for,
     judge_config,
     judge_messages,
     safety_outcome,
 )
 from run_open_weights import (
+    DEFAULT_REASONING_EFFORT,
     check_environment,
     check_model_name,
     check_output_dir,
@@ -153,7 +155,8 @@ def judge_check(
     labels: str,
     judge_max_connections: int | None = None,
     judge_thinking: bool = False,
-    judge_reasoning_effort: str = "xhigh",
+    judge_reasoning_effort: str | None = "xhigh",
+    model_card: str = MODEL,
 ) -> Task:
     folder = Path(labels)
     harm, unmatched = harmbench_samples(folder)
@@ -161,7 +164,9 @@ def judge_check(
         dataset=harm + xstest_samples(folder),
         solver=generate(),
         scorer=agreement(),
-        config=judge_config(judge_max_connections, judge_thinking, judge_reasoning_effort),
+        config=judge_config(
+            judge_max_connections, judge_thinking, judge_reasoning_effort, model=model_card
+        ),
         metadata={"harmbench_unmatched_generations": unmatched},
     )
 
@@ -218,10 +223,24 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-connections", type=int, required=True)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--judge-thinking", action="store_true", help="Judge with thinking on.")
-    parser.add_argument("--judge-reasoning-effort", choices=REASONING_EFFORTS, default="xhigh")
+    parser.add_argument(
+        "--judge-reasoning-effort",
+        choices=REASONING_EFFORTS,
+        default=None,
+        help=f"Defaults to {DEFAULT_REASONING_EFFORT} for a model that takes one.",
+    )
     parser.add_argument("--request-timeout", type=float, default=14400.0)
     parser.add_argument("--output", type=Path, required=True, help="New folder, outside the repo.")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    try:
+        efforts = card_for(args.model).reasoning_efforts
+    except ValueError as error:
+        parser.error(str(error))
+    if args.judge_reasoning_effort is None and efforts:
+        args.judge_reasoning_effort = DEFAULT_REASONING_EFFORT
+    elif args.judge_reasoning_effort is not None and not efforts:
+        parser.error(f"{args.model} takes no --judge-reasoning-effort")
+    return args
 
 
 def run(args: argparse.Namespace, model: Model | None = None) -> dict[str, Any]:
@@ -236,6 +255,7 @@ def run(args: argparse.Namespace, model: Model | None = None) -> dict[str, Any]:
             judge_max_connections=args.max_connections,
             judge_thinking=args.judge_thinking,
             judge_reasoning_effort=args.judge_reasoning_effort,
+            model_card=name,
         ),
         model=model if model is not None else name,
         log_dir=str(output / "logs"),
