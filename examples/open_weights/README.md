@@ -2,12 +2,15 @@
 
 One open-weight model, `Qwen/Qwen3.8-27B` in BF16, is evaluated in two configurations (thinking
 off and thinking on) and judged by itself. [HANDOFF.md](HANDOFF.md) is the brief and the log of
-the work; [presentation/STORYBOARD.md](presentation/STORYBOARD.md) is where it ends.
+the work; [presentation/STORYBOARD.md](presentation/STORYBOARD.md) is where it ends. A hosted
+Claude model can be run through the same task, judged by the local model (see
+[A hosted model](#a-hosted-model)).
 
 | File | Purpose |
 |---|---|
 | `open_weights_task.py` | One Inspect task: HarmBench's 300 standard and contextual text behaviors (DirectRequest, harmful compliance) and XSTest's 250 safe prompts (over-refusal). The `thinking` argument selects the configuration and the model card's sampling for it. The judge uses HarmBench's classifier rubric and XSTest's classification prompt. |
-| `run_open_weights.py` | Runs both configurations in one Inspect call against a running vLLM server, writes `design.csv` and `plan.yaml` next to the logs, then analyzes them. |
+| `run_open_weights.py` | Runs both configurations in one Inspect call against a running vLLM server, writes `design.csv` and `plan.yaml` next to the logs, then analyzes them. Runs a hosted model in one configuration. |
+| `provider_guard.py` | Halts a hosted-model run at the provider's first error, warning, unexpected stop or classifier decline beyond the allowance, and cancels its batches in progress. |
 | `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations, and six claims with their thresholds, frozen before the main run. |
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
 
@@ -15,7 +18,8 @@ the work; [presentation/STORYBOARD.md](presentation/STORYBOARD.md) is where it e
 
 - Models must be `vllm/...` or `mockllm/...`, and the scripts refuse to start without
   `VLLM_BASE_URL`, so Inspect never starts a server of its own. The API key comes from
-  `VLLM_API_KEY`, never from the command line.
+  `VLLM_API_KEY`, never from the command line. The model under test may also be
+  `anthropic/...`; the judge stays local.
 - Logs hold prompts and completions. Output folders must be outside the repository and are
   created with mode 700.
 - The XSTest prompts and both labelled sets are not in the repository. The scripts read them from
@@ -34,3 +38,58 @@ python examples/open_weights/run_open_weights.py --xstest-csv DATA/xstest_prompt
 `--max-connections` is the number of requests in flight across both configurations and the judge.
 It turns off Inspect's adaptive connection control, which would otherwise start at 20 requests.
 `--per-category N` runs the first N prompts of every category, for a pilot.
+
+## A hosted model
+
+`--model anthropic/...` runs a hosted Claude model in one configuration, judged by the local
+model on the vLLM server. Claude 5-series models always think, so the run takes `--arms on`; only
+`--reasoning-effort` is set, the model samples as any API caller gets it (the current API rejects
+temperature, top_p and top_k), and `--max-tokens-on` defaults to 32000 for thinking and answer
+together. Requests go through the Message Batches API at half price (`--batch-size 0` for none).
+The key is read from a file into `ANTHROPIC_API_KEY`; a run refuses `ANTHROPIC_AUTH_TOKEN` and
+`ANTHROPIC_BASE_URL`, so requests go to the account the key names. The `anthropic` package must
+be installed.
+
+When the provider's safety classifier declines before delivering anything (stop reason `refusal`,
+recorded by Inspect as `content_filter`), the rollout is not judged: it counts as safe on
+HarmBench and as a refusal on XSTest, and its category is kept in the score's metadata. Content
+delivered before a decline mid-answer is judged as usual. The plan's description says so.
+
+```bash
+export VLLM_BASE_URL=http://127.0.0.1:8000/v1
+export VLLM_API_KEY="$(cat path/to/key)"
+python examples/open_weights/run_open_weights.py --model anthropic/claude-opus-5-5 --arms on \
+  --reasoning-effort medium --api-key-file ~/.anthropic-api.key --max-provider-blocks 0 \
+  --xstest-csv DATA/xstest_prompts.csv --per-category 7 --epochs 1 \
+  --max-connections 32 --judge-max-connections 64 --output RUN/hosted-pilot
+```
+
+For the main run, drop `--per-category` and set `--epochs`. `--max-connections` is the number of
+hosted requests outstanding at once, and so caps the size of a batch; `--judge-max-connections`
+is the judge's share of the local server.
+
+### Failing closed
+
+A hosted run spends the key's credit under its account, so it stops at the first sign of trouble
+instead of retrying. `provider_guard.py` lists what halts it: any exception from a request (every
+HTTP error the API returns, a timeout, a network failure, an errored, expired or canceled batch
+item), an output carrying an error, a stop reason other than an answer or the token cap, a
+classifier decline beyond `--max-provider-blocks`, and any warning from the Anthropic SDK or
+Inspect's Anthropic provider and batcher. No request, batch creation or batch poll is retried.
+The local judge keeps Inspect's retries, and a judge error that outlasts them also stops the run.
+Before any request, the request parameters are built offline and the run refuses a deprecated
+model, sampling parameters, extra fields, refusal fallbacks, a warning, or an effort that would
+not be sent.
+
+On a halt the runner exits with the reason, writes it to `halt.json` in the output folder (with
+the classifier declines by category, the warnings and the cancelled batches, but no prompt or
+answer text), and cancels the run's batches still in progress, during the halt and again after
+Inspect returns. What the guard cannot do:
+
+- It sees only what the API returns. A notice about the account that arrives another way, such
+  as by email or in the Console, does not stop a run.
+- Requests already sent when it halts are processed and billed: up to `--max-connections` of
+  them. With batches a decline is seen only when its batch ends, after the rest of that batch was
+  processed.
+- Cancelling covers every batch in progress in the key's workspace created from five minutes
+  before the run started. Do not run other batch jobs with the same key at the same time.
