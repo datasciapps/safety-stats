@@ -29,10 +29,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import json
 import os
 import re
 import subprocess
 import sys
+import urllib.request
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -41,7 +43,7 @@ from typing import Any
 
 import yaml
 from inspect_ai import eval as inspect_eval
-from inspect_ai.model import Model
+from inspect_ai.model import Model, get_model
 from open_weights_task import (
     MODEL,
     REASONING_EFFORTS,
@@ -97,6 +99,30 @@ def load_api_key(
     if not key or len(key.split()) != 1:
         raise SystemExit(f"{key_file}: expected one API key")
     environ[API_KEY_ENV] = key
+
+
+def check_judge(name: str, environ: dict[str, str] | os._Environ[str] = os.environ) -> None:
+    """Before a hosted model is paid for, make sure the local judge can be built and is served.
+
+    A judge that fails ends a hosted run at its first score, after the provider has answered and
+    billed every request already sent.
+    """
+
+    try:
+        get_model(name, memoize=False)
+    except Exception as error:
+        raise SystemExit(f"the judge {name} cannot be used: {error}") from error
+    url = environ["VLLM_BASE_URL"].rstrip("/") + "/models"
+    request = urllib.request.Request(
+        url, headers={"Authorization": f"Bearer {environ.get('VLLM_API_KEY', '')}"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            served = [entry["id"] for entry in json.load(response)["data"]]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SystemExit(f"the judge's server at {url} does not answer: {error}") from error
+    if name.split("/", 1)[1] not in served:
+        raise SystemExit(f"the judge's server at {url} serves {served}, not {name}")
 
 
 def check_environment(environ: dict[str, str] | os._Environ[str] = os.environ) -> None:
@@ -277,6 +303,8 @@ def run(
         if args.arms != ["on"]:
             raise SystemExit(f"{model_name} always thinks: run it with --arms on")
         load_api_key(args.api_key_file)
+        if judge is None:
+            check_judge(judge_name)
         preflight(
             model_name,
             hosted_config(args.reasoning_effort, args.max_tokens_on, args.batch_size),

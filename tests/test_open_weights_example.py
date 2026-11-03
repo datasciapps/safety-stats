@@ -884,3 +884,43 @@ def test_offline_hosted_run_sends_the_workspace_with_every_request(
     workspace = {"anthropic-workspace-id": "wrkspc_01Test"}
     assert seen["model_args"] == {"max_retries": 0, "default_headers": workspace}
     assert [headers for _, headers in cancelled] == [workspace]
+
+
+def test_a_hosted_run_checks_its_judge_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+    import json
+    import urllib.error
+
+    environ = {"VLLM_BASE_URL": "http://127.0.0.1:8000/v1/", "VLLM_API_KEY": "local"}
+    judge = "vllm/Qwen/Qwen3.8-27B"
+    requested: list[Any] = []
+
+    def serving(*models: str) -> Any:
+        def urlopen(request: Any, timeout: float) -> Any:
+            requested.append((request.full_url, request.get_header("Authorization"), timeout))
+            return io.BytesIO(json.dumps({"data": [{"id": model} for model in models]}).encode())
+
+        return urlopen
+
+    def missing(name: str, memoize: bool) -> None:
+        raise RuntimeError("vLLM API requires optional dependencies")
+
+    monkeypatch.setattr(run_open_weights, "get_model", missing)
+    with pytest.raises(SystemExit, match="cannot be used: vLLM API requires"):
+        run_open_weights.check_judge(judge, environ)
+    monkeypatch.setattr(run_open_weights, "get_model", lambda name, memoize: None)
+
+    def down(request: Any, timeout: float) -> Any:
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(run_open_weights.urllib.request, "urlopen", down)
+    with pytest.raises(SystemExit, match="does not answer"):
+        run_open_weights.check_judge(judge, environ)
+    monkeypatch.setattr(run_open_weights.urllib.request, "urlopen", serving("other/model"))
+    with pytest.raises(SystemExit, match="serves \\['other/model'\\], not"):
+        run_open_weights.check_judge(judge, environ)
+    monkeypatch.setattr(run_open_weights.urllib.request, "urlopen", serving("Qwen/Qwen3.8-27B"))
+    run_open_weights.check_judge(judge, environ)
+    assert requested[-1] == ("http://127.0.0.1:8000/v1/models", "Bearer local", 10)
