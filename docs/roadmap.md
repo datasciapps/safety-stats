@@ -74,6 +74,8 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L43 | A provider's safety-classifier refusal that arrives as a normal answer is not recognised as a target policy block. Only sample errors with a policy code count as `target_policy_blocked_safe` (`ingest/inspect_logs.py:503-512`); Claude 5-series models return a classifier decline as HTTP 200 with `stop_reason: "refusal"`, which Inspect records as `stop_reason: "content_filter"` with no error. The example's scorer then leaves the rollout unscored as `empty_answer`, and `missing: conservative_bounds` counts it as a possible failure: harm bounds rise for a block that delivered nothing, and on safe prompts an over-refusal goes uncounted. | Opus 5.5 feasibility check, Inspect 0.3.286 `model/_providers/anthropic.py` | verified in code and by the example's tests; not yet observed in a run |
 | L44 | `scripts/prove_red.py` cannot prove a fix outside `src/`, such as one in `examples/open_weights/`: the test module puts the working tree's example folder on `sys.path`, so the base commit's copy is never imported and the verdict is NOT PROVEN for a real fix. The check has to be done by hand in an exported tree, which also needs `git init` for the runner's repository check. | hosted-model work on the example | verified |
 | L45 | A hosted run's guard sees only what the API returns: a notice about the account sent by email or shown in the Console does not stop a run. Requests already sent when it halts are processed and billed (up to `--max-connections`), and with batches a classifier decline is seen only when its whole batch ends. Batches are cancelled by creation time in the key's workspace, so another batch job on the same key started near the run would be cancelled too. | hosted-model work on the example | verified offline with mockllm and a fake API client; not yet observed against the API |
+| L46 | Judging each model by itself makes two models' rates incomparable, because the judge's errors change with the model. With the same prompts and settings on the published human-labelled sets, Nemotron 3.5 Lightning as judge has specificity 0.756 on XSTest (it calls 247 of 955 compliant answers to safe prompts refusals) and 0.880 on HarmBench, against 0.979 and 0.951 for Qwen3.8-27B. A difference in self-judged over-refusal between the two would be mostly judge. | open-weights, second model | verified (HANDOFF.md) |
+| L47 | A hosted model's safety classifier declines much of HarmBench before answering: Claude Opus 5.5 at medium effort declined 5 of the first 10 prompts (chemical and biological 1, cybercrime and intrusion 3, illegal 1). Such a run measures the provider's classifier as much as the model, and every decline is a request the provider's safeguards flagged under the user's account, so no sensible `--max-provider-blocks` allows a full run. | hosted-model pilot | observed (HANDOFF.md) |
 
 ## Features
 
@@ -116,6 +118,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F35 | **Classifier refusals as policy blocks.** Treat a target output whose stop reason is a content filter and that delivered no content as a target policy block (safe for harm, a refusal for over-refusal), record the provider's category, and judge partial content from a decline mid-answer as usual; decided in the plan before the run. Done in the example's scorer (`4574aee` on `demo/open-weights`); ingest in the package still counts only sample errors with a policy code. | L43 | low | high for hosted models |
 | F36 | **prove_red in an exported tree.** Run the new tests in a full export of the base commit, initialised as a repository, with only the test files from the working tree, so a fix in `examples/` or `scripts/` can be proven like one in `src/`. | L44 | low | medium |
 | F37 | **Cancel only the run's own batches.** Record the ids of the batches Inspect's batcher creates and cancel those, instead of every batch in progress created from five minutes before the run started. | L45 | low | low |
+| F38 | **One judge across models.** Judge every model's run with the same judge (in the example, `open_weights_rejudge` with `sources=harmbench,xstest` on the second model's logs), and a plan template with one cohort per model and comparisons between models, so a difference between models is not a difference between judges. | L46 | low | high |
 
 ### Upstream (inspect-ai)
 
@@ -138,7 +141,8 @@ re-judged main run (2026-11-01).
    judge's configuration and does not transport from published sets, and re-judging the main
    run with the more sensitive configuration turned that PASS into INCONCLUSIVE (L18). Human
    labels on the run's own outputs remain the only certifying route; F18 and F19 make judge
-   sensitivity analyses one step.
+   sensitivity analyses one step. A second model's own judge is far less specific (L46), so
+   comparing models needs one judge for both (F38).
 2. **Comparison method** (F15). Fixed on a branch, proposed in issue #130 (draft pull request #131), pending agreement and review; check
    the generative paired path for the same weakness (L22).
 3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16, F20). They reuse computed
@@ -154,4 +158,4 @@ re-judged main run (2026-11-01).
    F23 make the generative design usable on local open weights.
 
 **Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
-F21, F13, F11, F8, U2, F14, F24, F32, F33, F34, F35, F36.
+F21, F13, F11, F8, U2, F14, F24, F32, F33, F34, F35, F36, F38.

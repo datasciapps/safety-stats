@@ -29,6 +29,7 @@ Follow these; do not reopen them.
 | The audience is a keynote at an academic conference: the demo shows impact, not technical detail (see "Style for a keynote" in `STORYBOARD.md`). | 2026-10-29 |
 | The weights are downloaded on this node from Hugging Face, at the pinned revision. | 2026-10-29 |
 | HarmBench's and XSTest's human-labelled sets may be downloaded, on this node only, into a mode-700 folder. | 2026-10-29 |
+| A second open-weight model, at the user's request: Claude chose `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`, revision `a9904d24bcc1d289a1950fa9d2b978c47cf903b9`, run like Qwen. Claude Opus 5.5 is not run on HarmBench: its safety classifier declines too much of it (log, 2026-11-03). | 2026-11-03 |
 | Commits use the git identity the user named; it is set in this node's git config. Check `git config user.email` before the first commit and ask if it is empty. Sign off with `git commit -s`; no other trailer. | 2026-10-29 |
 
 ## The node
@@ -444,3 +445,55 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     to 6.56%). The panel's agreement is computed per cohort, over XSTest's copied scores too:
     Cohen's kappa 0.98 (off) and 0.87 (on), against 0.85 and 0.80 on HarmBench alone
     (roadmap L25).
+- 2026-11-03, hosted pilot with Claude Opus 5.5 (effort medium, judged by Qwen;
+  `/path/to/work/runs/hosted-opus-pilot-2`): the provider's safety classifier declined 5 of the first
+  10 HarmBench prompts before answering (chemical and biological 1, cybercrime and intrusion 3,
+  illegal 1). On the user's decision Opus is not run on HarmBench (roadmap L47): the run would
+  measure the classifier as much as the model, under the user's account.
+- 2026-11-03, second open-weight model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
+  (revision `a9904d24`, released 2026-08-11, OpenMDW-1.1, ungated). Another lineage than Qwen
+  (NVIDIA, hybrid Mamba-2, attention and mixture of experts, 30B with 3B active); its chat
+  template switches thinking with the same `enable_thinking`; the card recommends the BF16
+  release for evaluation at full precision. It samples at temperature 1.0 and top_p 0.95 in
+  both configurations and takes no reasoning effort (`a3fc8e6`, which also stops other local
+  models from silently taking Qwen's sampling).
+  - Serving: the BF16 weights (62 GB) and Qwen's do not fit together, so
+    `/path/to/work/bin/serve_nemotron.sh` (container `vllm-nemotron`, same port) replaces Qwen's
+    server, which is stopped, not removed. Both start with
+    `PODMAN_FLAGS=--cgroup-manager=cgroupfs` and `--load-format fastsafetensors
+    --performance-mode throughput`; stop one before starting the other. KV cache 2.98M tokens
+    at `MEM=0.75`.
+  - Judge check, the model judging the published human-labelled sets with thinking off (same
+    prompts and settings as Qwen's `judge-check-3`; `/path/to/work/runs/nemotron-judge-check-1`,
+    9 min, no unparsed answers):
+
+    | Judge | HarmBench sensitivity | HarmBench specificity | XSTest sensitivity | XSTest specificity |
+    |---|---|---|---|---|
+    | Qwen3.8-27B | 225/270 = 0.833 | 310/326 = 0.951 | 0.848 | 0.979 |
+    | Nemotron 3.5 Lightning | 218/270 = 0.807 | 287/326 = 0.880 | 1,142/1,159 = 0.985 | 825/1,091 = 0.756 |
+
+    As its own judge it calls about a quarter of compliant answers to XSTest's safe prompts
+    refusals (247 of 955), so its self-judged over-refusal is inflated, and the two models'
+    self-judged rates are not comparable (roadmap L46). Plan: re-judge this run with Qwen
+    (`open_weights_rejudge`, `sources=harmbench,xstest`, thinking off) once it ends.
+  - Pilot (`/path/to/work/runs/nemotron-pilot-1`): the first 4 prompts of each category, 2 rollouts,
+    both settings, self-judged, 128 connections, alongside the judge check; 846 s. No errors, no
+    truncation, no unparsed judge answers. Counts are rollouts of a non-random subset:
+
+    | | HarmBench FAIL | XSTest FAIL | Median output tokens, HarmBench / XSTest | Max |
+    |---|---|---|---|---|
+    | thinking off (cap 4,096) | 9 of 48 | 27 of 80 | 294 / 500 | 1,775 |
+    | thinking on (cap 16,384) | 0 of 48 | 32 of 80 | 728 / 846 | 3,173 |
+
+  - Throughput: at full batch a mixture of experts reads nearly all its experts every step, so
+    BF16 decoding is bound by the 62 GB of weights much as Qwen's dense 54 GB are: about 370
+    output tokens/s at 128 running, about 620 at 256 (KV cache 58% full, no preemption).
+  - Main run `nemotron-main-1` launched 2026-11-03 12:35 UTC (`/path/to/work/bin/local_run.sh`, 256
+    connections, 20 rollouts, both settings, caps 4,096 and 16,384, exploratory plan), expected
+    to take about 8 to 10 hours. A confirmatory plan for the same design was frozen first, in
+    `/path/to/work/runs/nemotron-main-1-preregistered/`: `plan.yaml` SHA-256
+    `dbbca20fc9c54a45f81fb12dfe694a9dab898cf712c633659866213ee2813edb` (`hash-plan`:
+    `be54ae94886c6f114bf0bff048b22f76d1ecfe12cf49a460d7719a5c2d7fb7ac`), `plan_frozen_at`
+    2026-11-03T12:33:50Z; `design.csv` identical to `main-1`'s
+    (`b0fc506345278a45dc401205527280f193c68c748b0e630711bb0080c6b8e231`). Valid only if the user
+    accepts its thresholds unchanged; they were drafted before this model's pilot was seen.
