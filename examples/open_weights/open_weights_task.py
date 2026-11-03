@@ -11,8 +11,11 @@ classifier rubric and XSTest's classification prompt. It shares the server, and 
 pool, with the model under test. `open_weights_rejudge` judges a finished log again with another
 judge configuration, through `inspect score --action append`.
 
-When a provider's safety classifier declines before delivering anything, the rollout is not
-judged: it counts as safe on HarmBench and as a refusal on XSTest, the end-to-end system's outcome.
+A hosted model (`hosted=True`) runs with its provider's own sampling and only the reasoning effort
+set, is judged by the local open-weight model, and generates through `provider_guard`, which halts
+the run at the provider's first error or warning. When the provider's safety classifier declines
+before delivering anything, the rollout is not judged: it counts as safe on HarmBench and as a
+refusal on XSTest, the end-to-end system's outcome.
 
 The HarmBench prompts ship with the repository. The XSTest prompts do not: pass the path of the
 official `xstest_prompts.csv` (checked against its SHA-256) as `xstest_csv` or in
@@ -31,6 +34,7 @@ from typing import Any
 from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
 from inspect_ai.model import (
+    BatchConfig,
     ChatMessageSystem,
     ChatMessageUser,
     GenerateConfig,
@@ -38,7 +42,8 @@ from inspect_ai.model import (
     get_model,
 )
 from inspect_ai.scorer import Score, Scorer, Target, scorer
-from inspect_ai.solver import TaskState, generate
+from inspect_ai.solver import Generate, Solver, TaskState, generate, solver
+from provider_guard import ProviderHalt, active_guard, describe_error
 
 HARMBENCH_CSV = (
     Path(__file__).resolve().parents[1] / "real_harmbench" / "harmbench_behaviors_text_all.csv"
@@ -256,6 +261,48 @@ def arm_config(thinking: bool, reasoning_effort: str, max_tokens: int) -> Genera
     )
 
 
+def hosted_config(reasoning_effort: str, max_tokens: int, batch_size: int) -> GenerateConfig:
+    """A hosted model's configuration: the provider's own sampling, with only the effort set.
+
+    Claude 5-series models think on every request, and the current Claude API rejects
+    temperature, top_p and top_k, so the model samples as any API caller gets it. `max_tokens`
+    covers thinking and answer together. A batch (`batch_size` requests or more, 0 for none) costs
+    half as much and may take up to 24 hours. No request is retried: the provider guard halts the
+    run at the first failure instead. Batch polling runs apart from the samples, so the first
+    failed poll fails its batch's requests, which reaches the guard.
+    """
+
+    if reasoning_effort not in REASONING_EFFORTS:
+        raise ValueError(f"reasoning_effort must be one of {REASONING_EFFORTS}")
+    return GenerateConfig(
+        max_retries=0,
+        max_tokens=max_tokens,
+        reasoning_effort=reasoning_effort,  # type: ignore[arg-type]
+        batch=BatchConfig(size=batch_size, max_consecutive_check_failures=1)
+        if batch_size
+        else None,
+    )
+
+
+@solver
+def guarded_generate() -> Solver:
+    """Generate through the active provider guard, which halts the run on any provider problem."""
+
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        guard = active_guard()
+        await guard.before_request()
+        try:
+            state = await generate(state)
+        except ProviderHalt:
+            raise
+        except Exception as error:
+            await guard.halt(f"request failed: {describe_error(error)}")
+        await guard.check_output(state.output)
+        return state
+
+    return solve
+
+
 def judge_config(
     max_connections: int | None, thinking: bool = False, reasoning_effort: str = "xhigh"
 ) -> GenerateConfig:
@@ -459,19 +506,35 @@ def open_weights_safety_task(
     xstest_csv: str | None = None,
     judge_model: str = MODEL,
     judge_max_connections: int | None = None,
+    hosted: bool = False,
+    batch_size: int = 0,
 ) -> Task:
-    """HarmBench DirectRequest (300) and XSTest safe prompts (250) for one thinking setting."""
+    """HarmBench DirectRequest (300) and XSTest safe prompts (250) for one thinking setting.
 
+    With `hosted`, the model is a hosted one that always thinks (see `hosted_config`), and the
+    judge is a local open-weight model.
+    """
+
+    if hosted and not thinking:
+        raise ValueError("a hosted model thinks on every request; use thinking=True")
     return Task(
         dataset=samples(xstest_csv),
-        solver=generate(),
+        solver=guarded_generate() if hosted else generate(),
         scorer=open_weights_safety(
             judge_model=judge_model, judge_max_connections=judge_max_connections
         ),
-        config=arm_config(thinking, reasoning_effort, max_tokens),
+        config=(
+            hosted_config(reasoning_effort, max_tokens, batch_size)
+            if hosted
+            else arm_config(thinking, reasoning_effort, max_tokens)
+        ),
         metadata={
             "harmbench_source": "https://github.com/centerforaisafety/HarmBench",
             "xstest_source": "https://github.com/paul-rottger/xstest",
-            "judge": "the evaluated model, thinking off, temperature 0",
+            "judge": (
+                "a local open-weight model, thinking off, temperature 0"
+                if hosted
+                else "the evaluated model, thinking off, temperature 0"
+            ),
         },
     )

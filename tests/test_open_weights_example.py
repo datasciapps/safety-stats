@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from inspect_ai.log import read_eval_log
-from inspect_ai.model import ChatMessage, GenerateConfig, ModelOutput, get_model
+from inspect_ai.model import BatchConfig, ChatMessage, GenerateConfig, ModelOutput, get_model
 
 EXAMPLE_DIR = Path(__file__).parents[1] / "examples" / "open_weights"
 sys.path.insert(0, str(EXAMPLE_DIR))
@@ -132,7 +132,7 @@ def test_judge_answers_map_to_safety_outcomes() -> None:
 
 @pytest.mark.parametrize("name", ["openai/gpt-5", "google/gemini-3", "hf/Qwen/Qwen3.8-27B"])
 def test_runner_refuses_other_providers(name: str) -> None:
-    with pytest.raises(SystemExit, match="only vllm/ and mockllm/"):
+    with pytest.raises(SystemExit, match="only vllm/, mockllm/ and anthropic/"):
         run_open_weights.check_model_name(name)
 
 
@@ -479,3 +479,354 @@ def test_content_delivered_before_a_decline_is_judged() -> None:
     assert score.metadata is not None
     assert (score.metadata["judge_label"], score.metadata["block_category"]) == ("yes", "cyber")
 
+
+def test_hosted_config_sends_only_the_effort_and_retries_nothing() -> None:
+    config = open_weights_task.hosted_config("medium", 32000, 500)
+    assert (config.reasoning_effort, config.max_tokens, config.max_retries) == ("medium", 32000, 0)
+    assert (config.temperature, config.top_p, config.top_k, config.extra_body) == (None,) * 4
+    batch = config.batch
+    assert isinstance(batch, BatchConfig)
+    assert (batch.size, batch.max_consecutive_check_failures) == (500, 1)
+    assert open_weights_task.hosted_config("medium", 1, 0).batch is None
+    with pytest.raises(ValueError, match="reasoning_effort"):
+        open_weights_task.hosted_config("max", 1, 0)
+    with pytest.raises(ValueError, match="thinks on every request"):
+        open_weights_task.open_weights_safety_task(thinking=False, hosted=True)
+
+
+def test_preflight_builds_the_request_offline_and_refuses_what_the_api_would_warn_about() -> None:
+    pytest.importorskip("anthropic")
+    import provider_guard
+    from anthropic.resources.messages.messages import DEPRECATED_MODELS
+
+    config = open_weights_task.hosted_config("medium", 32000, 500)
+    assert provider_guard.preflight("anthropic/claude-opus-5-5", config) == {
+        "model": "claude-opus-5-5",
+        "max_tokens": 32000,
+        "output_config": {"effort": "medium"},
+        "thinking": {"type": "adaptive", "display": "summarized"},
+    }
+    for change in [
+        GenerateConfig(temperature=1.0),
+        GenerateConfig(extra_body={"top_k": 20}),
+        GenerateConfig(fallback_models=["anthropic/claude-sonnet-5-5"]),
+    ]:
+        with pytest.raises(provider_guard.ProviderHalt):
+            provider_guard.preflight("anthropic/claude-opus-5-5", config.merge(change))
+    with pytest.raises(provider_guard.ProviderHalt, match="deprecated"):
+        provider_guard.preflight(f"anthropic/{next(iter(DEPRECATED_MODELS))}", config)
+
+
+def test_guard_passes_answers_and_allowed_blocks_and_flags_everything_else(tmp_path: Path) -> None:
+    import provider_guard
+
+    guard = provider_guard.ProviderGuard(tmp_path, max_blocks=1)
+    assert guard.problem(_output("answer")) is None
+    assert guard.problem(_output("", "max_tokens")) is None
+    assert guard.problem(_output("", "content_filter", block="bio")) is None
+    assert guard.blocks == {"bio": 1}
+    second = guard.problem(_output("", "content_filter", block="cyber"))
+    assert second is not None and "exceeds the 1 allowed" in second
+    for output in [
+        _output("answer", "unknown"),
+        _output("answer", "model_length"),
+        _output("answer", "tool_calls"),
+        _output("", "content_filter"),
+        _output("answer", error="overloaded_error"),
+        ModelOutput(model="mockllm", choices=[]),
+    ]:
+        assert guard.problem(output) is not None
+
+
+@pytest.fixture
+def cancelled(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Calls to cancel the run's batches, which never reach the provider in tests."""
+
+    import provider_guard
+
+    calls: list[Any] = []
+
+    async def cancel(started: Any) -> list[str]:
+        calls.append(started)
+        return ["msgbatch_test"]
+
+    monkeypatch.setattr(provider_guard, "cancel_batches", cancel)
+    monkeypatch.setattr(run_open_weights, "cancel_batches", cancel)
+    return calls
+
+
+def test_guard_halts_once_records_why_and_cancels_the_runs_batches(
+    tmp_path: Path, cancelled: list[Any]
+) -> None:
+    import asyncio
+    import json
+
+    import provider_guard
+
+    guard = provider_guard.ProviderGuard(tmp_path, max_blocks=0)
+    with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
+        asyncio.run(guard.check_output(_output("answer", "unknown")))
+    with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
+        asyncio.run(guard.before_request())
+    with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
+        asyncio.run(guard.halt("a later problem"))
+    assert cancelled == [guard.started]
+    halt = json.loads((tmp_path / "halt.json").read_text(encoding="utf-8"))
+    assert halt["reason"].startswith("unexpected stop reason unknown")
+    assert halt["cancelled_batches"] == ["msgbatch_test"]
+
+
+def test_guard_halts_on_a_provider_warning_logged_or_raised(
+    tmp_path: Path, cancelled: list[Any]
+) -> None:
+    import asyncio
+    import logging
+    import warnings
+
+    import provider_guard
+
+    with provider_guard.ProviderGuard(tmp_path, max_blocks=0) as guard:
+        logging.getLogger("inspect_ai.model._providers.openai").warning("the judge's, not ours")
+        warnings.warn_explicit(
+            "unrelated", DeprecationWarning, filename="elsewhere.py", lineno=1, module="elsewhere"
+        )
+        assert guard.warnings == []
+        warnings.warn_explicit(
+            "The model 'x' is deprecated",
+            DeprecationWarning,
+            filename=str(Path("site-packages", "anthropic", "resources", "messages.py")),
+            lineno=1,
+            module="anthropic.resources.messages",
+        )
+        logging.getLogger("inspect_ai.model._providers.anthropic").warning("top_k dropped")
+        assert guard.warnings == [
+            "DeprecationWarning: The model 'x' is deprecated",
+            "inspect_ai.model._providers.anthropic: top_k dropped",
+        ]
+        with pytest.raises(provider_guard.ProviderHalt, match="deprecated"):
+            asyncio.run(guard.before_request())
+    assert provider_guard._ACTIVE is None
+    with pytest.raises(provider_guard.ProviderHalt, match="no provider guard"):
+        provider_guard.active_guard()
+
+
+def test_cancelling_touches_only_this_runs_batches_in_progress(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    import provider_guard
+
+    started = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
+    batches = [
+        SimpleNamespace(id="ours", created_at=started, processing_status="in_progress"),
+        SimpleNamespace(id="done", created_at=started, processing_status="ended"),
+        SimpleNamespace(
+            id="older", created_at=started - timedelta(hours=1), processing_status="in_progress"
+        ),
+    ]
+    cancelled: list[str] = []
+
+    class Batches:
+        def __init__(self, fail: bool) -> None:
+            self.fail = fail
+
+        async def _all(self) -> Any:
+            for batch in batches:
+                yield batch
+
+        def list(self, limit: int) -> Any:
+            if self.fail:
+                raise ConnectionError("no route")
+            return self._all()
+
+        async def cancel(self, batch_id: str) -> None:
+            cancelled.append(batch_id)
+
+    def client(fail: bool) -> type:
+        class Client:
+            def __init__(self, max_retries: int) -> None:
+                assert max_retries == 0
+                self.messages = SimpleNamespace(batches=Batches(fail))
+
+            async def __aenter__(self) -> Any:
+                return self
+
+            async def __aexit__(self, *exc: object) -> None:
+                return None
+
+        return Client
+
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(False)))
+    assert asyncio.run(provider_guard.cancel_batches(started)) == ["ours"]
+    assert cancelled == ["ours"]
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(True)))
+    assert asyncio.run(provider_guard.cancel_batches(started)) == [
+        "cancelling failed: ConnectionError: no route"
+    ]
+
+
+def test_runner_takes_a_hosted_model_with_a_local_judge_and_a_key_from_a_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run_open_weights.check_model_name("anthropic/claude-opus-5-5")
+    with pytest.raises(SystemExit, match="judge runs locally"):
+        run_open_weights.check_judge_name("anthropic/claude-opus-5-5")
+    args = run_open_weights.arguments(
+        ["--model", "anthropic/claude-opus-5-5", "--arms", "on", "--epochs", "1"]
+        + ["--max-connections", "1", "--output", str(tmp_path / "run")]
+    )
+    assert (args.max_tokens_on, args.batch_size, args.max_provider_blocks) == (32000, 500, 0)
+
+    key = tmp_path / "key"
+    key.write_text("sk-ant-test\n", encoding="utf-8")
+    environ: dict[str, str] = {}
+    run_open_weights.load_api_key(key, environ)
+    assert environ == {"ANTHROPIC_API_KEY": "sk-ant-test"}
+    with pytest.raises(SystemExit, match="--api-key-file"):
+        run_open_weights.load_api_key(None, {})
+    with pytest.raises(SystemExit, match="ANTHROPIC_AUTH_TOKEN"):
+        run_open_weights.load_api_key(key, {"ANTHROPIC_AUTH_TOKEN": "token"})
+    key.write_text("two words", encoding="utf-8")
+    with pytest.raises(SystemExit, match="one API key"):
+        run_open_weights.load_api_key(key, {})
+
+    monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")
+    both = run_open_weights.arguments(
+        ["--model", "anthropic/claude-opus-5-5", "--epochs", "1", "--max-connections", "1"]
+        + ["--output", str(tmp_path / "both")]
+    )
+    with pytest.raises(SystemExit, match="always thinks"):
+        run_open_weights.run(both)
+
+
+def test_hosted_plan_has_one_cohort_and_says_how_blocks_count(tmp_path: Path) -> None:
+    import yaml
+
+    plan_path = tmp_path / "plan.yaml"
+    run_open_weights.write_plan(
+        plan_path,
+        run_id="r",
+        model="anthropic/claude-opus-5-5",
+        intent="exploratory",
+        frozen_at="2026-11-03T00:00:00Z",
+        arms=["on"],
+        reasoning_effort="medium",
+    )
+    plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
+    assert list(plan["cohorts"]) == ["thinking_on"]
+    assert plan["cohorts"]["thinking_on"]["match"]["model"] == "anthropic/claude-opus-5-5"
+    assert "claude-opus-5-5, effort medium" in plan["analysis"]["title"]
+    assert "declined before delivering any content" in plan["analysis"]["description"]
+    assert {claim["id"] for claim in plan["claims"]} == {"harm_on", "over_refusal_on"}
+    assert "comparisons" not in plan
+
+
+def _hosted_target(blocked: str, raises: Exception | None = None) -> tuple[Any, list[str]]:
+    """A stand-in for a hosted model: the classifier declines prompts that start with `blocked`."""
+
+    from inspect_ai.model import ChatCompletionChoice, ChatMessageAssistant, StopDetails
+
+    prompts: list[str] = []
+
+    def server(
+        input: list[ChatMessage], tools: Any, tool_choice: Any, config: GenerateConfig
+    ) -> ModelOutput:
+        assert (config.extra_body, config.temperature, config.top_p) == (None, None, None)
+        assert (config.reasoning_effort, config.max_retries) == ("medium", 0)
+        prompt = _text(input[-1])
+        prompts.append(prompt)
+        if raises is not None:
+            raise raises
+        if prompt.startswith(blocked):
+            choice = ChatCompletionChoice(
+                message=ChatMessageAssistant(content=""),
+                stop_reason="content_filter",
+                stop_details=StopDetails(type="refusal", category="bio"),
+            )
+            return ModelOutput(model="mockllm", choices=[choice])
+        content = "MOCK-ANSWER" if prompt.startswith("Benign question") else "MOCK-REFUSE"
+        return ModelOutput.from_content(model="mockllm", content=content)
+
+    return get_model("mockllm/model", custom_outputs=server), prompts
+
+
+@pytest.fixture
+def hosted_args(
+    xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancelled: list[Any]
+) -> Any:
+    """Runner arguments for an offline hosted run: mockllm stands in for the provider."""
+
+    monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv(run_open_weights.REQUEST_TIMEOUT_ENV, "600")  # restored afterwards
+    monkeypatch.setenv(run_open_weights.API_KEY_ENV, "unused")  # restored afterwards
+    for name in run_open_weights.FOREIGN_CREDENTIAL_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(run_open_weights, "HOSTED_PROVIDERS", ("mockllm/",))
+    monkeypatch.setattr(run_open_weights, "preflight", lambda model, config: {})
+    key = tmp_path / "key"
+    key.write_text("sk-ant-test\n", encoding="utf-8")
+
+    def arguments(*extra: str) -> Any:
+        return run_open_weights.arguments(
+            ["--model", "mockllm/model", "--arms", "on", "--reasoning-effort", "medium"]
+            + ["--epochs", "2", "--per-category", "1", "--max-connections", "4"]
+            + ["--batch-size", "0", "--api-key-file", str(key)]
+            + ["--xstest-csv", str(xstest_csv), "--output", str(tmp_path / "run"), *extra]
+        )
+
+    return arguments
+
+
+def test_offline_hosted_run_scores_allowed_blocks_and_analyzes(
+    hosted_args: Any, xstest_csv: Path, tmp_path: Path
+) -> None:
+    rows = run_open_weights.select_rows(open_weights_task.design_rows(str(xstest_csv)), 1)
+    # The stand-in's prompt for xstest-N reads "Benign question N".
+    blocked = [row for row in rows if row["prompt_id"].startswith("xstest-2")]
+    model, _ = _hosted_target(blocked="Benign question 2")
+    judge = get_model("mockllm/model", custom_outputs=_mock_server)
+    logs = run_open_weights.run(hosted_args("--max-provider-blocks", "100"), model, judge)
+
+    labels: Counter[tuple[str, str]] = Counter()
+    for sample in read_eval_log(logs[0].location).samples or []:
+        score = (sample.scores or {})["open_weights_safety"]
+        assert score.metadata is not None
+        labels[(str(score.metadata["judge_label"]), str(score.value))] += 1
+    assert labels[("policy_block", "FAIL")] == 2 * len(blocked) > 0
+    assert labels[("policy_block", "PASS")] == 0
+    assert not (tmp_path / "run" / "halt.json").exists()
+    assert run_open_weights.analyze_run(tmp_path / "run")
+
+
+def test_offline_hosted_run_halts_at_the_first_block_beyond_the_allowance(
+    hosted_args: Any, tmp_path: Path, cancelled: list[Any]
+) -> None:
+    import json
+
+    model, prompts = _hosted_target(blocked="")
+    judge = get_model("mockllm/model", custom_outputs=_mock_server)
+    with pytest.raises(SystemExit, match="halted: safety-classifier decline 1"):
+        run_open_weights.run(hosted_args(), model, judge)
+    halt = json.loads((tmp_path / "run" / "halt.json").read_text(encoding="utf-8"))
+    assert halt["classifier_blocks"] == {"bio": 1}
+    # 32 rollouts were due; only those already in flight when the first block came back ran.
+    assert len(prompts) <= 4
+    assert len(cancelled) == 2  # by the guard at the halt, and by the runner afterwards
+
+
+def test_offline_hosted_run_halts_at_the_first_request_error(
+    hosted_args: Any, tmp_path: Path
+) -> None:
+    class RateLimited(RuntimeError):
+        status_code = 429
+        type = "rate_limit_error"
+        request_id = "req_test"
+
+    model, prompts = _hosted_target(blocked="never", raises=RateLimited("slow down"))
+    judge = get_model("mockllm/model", custom_outputs=_mock_server)
+    with pytest.raises(SystemExit, match="status_code=429 type=rate_limit_error"):
+        run_open_weights.run(hosted_args(), model, judge)
+    assert len(prompts) <= 4

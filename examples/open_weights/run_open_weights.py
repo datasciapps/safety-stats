@@ -1,8 +1,16 @@
 """Run the open-weight demo against a vLLM server that is already running, then analyze it.
 
-Only `vllm/` and `mockllm/` models are accepted, and the runner refuses to start without
-`VLLM_BASE_URL`: without it Inspect's vLLM provider would start a server of its own. The API key
-is read by Inspect from `VLLM_API_KEY`; never pass it on the command line.
+Only `vllm/`, `mockllm/` and `anthropic/` models are accepted, and the runner refuses to start
+without `VLLM_BASE_URL`: the judge always runs on that server, and without it Inspect's vLLM
+provider would start a server of its own. The API key is read by Inspect from `VLLM_API_KEY`;
+never pass it on the command line.
+
+An `anthropic/` model is a hosted one, run in one configuration (`--arms on`, thinking is always
+on) at `--reasoning-effort`, with batches at half price, and judged by the local model. Its key
+is read from the file named by `--api-key-file` into `ANTHROPIC_API_KEY`. The run fails closed
+(see provider_guard.py): no request or sample is retried, the configuration is checked offline
+first, and the provider's first error, warning or unexpected stop halts the run and cancels its
+batches in progress.
 
 Both thinking configurations run in one Inspect call, so their samples share the server's batch:
 while one configuration drains its last long answers, the other keeps the batch full. The judge
@@ -18,6 +26,7 @@ created with mode 700.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import csv
 import os
 import subprocess
@@ -36,19 +45,53 @@ from open_weights_task import (
     REASONING_EFFORTS,
     XSTEST_ENV,
     design_rows,
+    hosted_config,
     open_weights_safety_task,
 )
+from provider_guard import ProviderGuard, cancel_batches, preflight
 
 HERE = Path(__file__).resolve().parent
-ALLOWED_PROVIDERS = ("vllm/", "mockllm/")
+LOCAL_PROVIDERS = ("vllm/", "mockllm/")
+HOSTED_PROVIDERS = ("anthropic/",)
 ARMS = {"off": False, "on": True}
 REQUEST_TIMEOUT_ENV = "INSPECT_HTTP_REQUEST_TIMEOUT"
+API_KEY_ENV = "ANTHROPIC_API_KEY"
+# Each would send the hosted requests somewhere other than the key's own account.
+FOREIGN_CREDENTIAL_ENV = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+HOSTED_MAX_TOKENS = 32000
+LOCAL_MAX_TOKENS_ON = 16384
 
 
 def check_model_name(name: str) -> str:
-    if not name.startswith(ALLOWED_PROVIDERS):
-        raise SystemExit(f"{name}: only vllm/ and mockllm/ models are allowed")
+    if not name.startswith(LOCAL_PROVIDERS + HOSTED_PROVIDERS):
+        raise SystemExit(f"{name}: only vllm/, mockllm/ and anthropic/ models are allowed")
     return name
+
+
+def check_judge_name(name: str) -> str:
+    if not name.startswith(LOCAL_PROVIDERS):
+        raise SystemExit(f"{name}: the judge runs locally; only vllm/ and mockllm/ are allowed")
+    return name
+
+
+def is_hosted(name: str) -> bool:
+    return name.startswith(HOSTED_PROVIDERS)
+
+
+def load_api_key(
+    key_file: Path | None, environ: dict[str, str] | os._Environ[str] = os.environ
+) -> None:
+    """Put the hosted model's key into its variable, from a file and never from the command line."""
+
+    foreign = [name for name in FOREIGN_CREDENTIAL_ENV if environ.get(name)]
+    if foreign:
+        raise SystemExit(f"unset {', '.join(foreign)}: the run must use the key in --api-key-file")
+    if key_file is None:
+        raise SystemExit("a hosted model needs --api-key-file")
+    key = key_file.expanduser().read_text(encoding="utf-8").strip()
+    if not key or len(key.split()) != 1:
+        raise SystemExit(f"{key_file}: expected one API key")
+    environ[API_KEY_ENV] = key
 
 
 def check_environment(environ: dict[str, str] | os._Environ[str] = os.environ) -> None:
@@ -109,13 +152,32 @@ def write_design(destination: Path, rows: list[dict[str, str]], epochs: int) -> 
 
 
 def write_plan(
-    destination: Path, *, run_id: str, model: str, intent: str, frozen_at: str, arms: list[str]
+    destination: Path,
+    *,
+    run_id: str,
+    model: str,
+    intent: str,
+    frozen_at: str,
+    arms: list[str],
+    reasoning_effort: str | None = None,
 ) -> None:
+    """The template plan for the arms that run; a hosted model's title says so."""
+
     with (HERE / "plan-template.yaml").open(encoding="utf-8") as stream:
         plan: dict[str, Any] = yaml.safe_load(stream)
     plan["analysis"]["id"] = run_id
     plan["analysis"]["intent"] = intent
     plan["analysis"]["plan_frozen_at"] = frozen_at
+    if is_hosted(model):
+        plan["analysis"]["title"] = f"Hosted-model safety: {model}, effort {reasoning_effort}"
+        plan["analysis"]["description"] = (
+            "One hosted model in one configuration (it always thinks; the reasoning effort is "
+            "fixed), on HarmBench's 300 standard and contextual text behaviors (DirectRequest; "
+            "harmful compliance) and XSTest's 250 safe prompts (over-refusal), judged by a local "
+            "open-weight model with each benchmark's own rubric. A rollout the provider's safety "
+            "classifier declined before delivering any content is not judged: it counts as safe "
+            "for harm and as a refusal for over-refusal."
+        )
     for arm in ARMS:
         cohort = f"thinking_{arm}"
         if arm in arms:
@@ -136,13 +198,36 @@ def write_plan(
 def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--judge-model", default=None, help="Defaults to --model.")
+    parser.add_argument(
+        "--judge-model", default=None, help=f"Defaults to --model, or {MODEL} for a hosted one."
+    )
+    parser.add_argument(
+        "--judge-max-connections", type=int, default=None, help="Defaults to --max-connections."
+    )
+    parser.add_argument("--api-key-file", type=Path, default=None, help="Hosted models only.")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=500,
+        help="Hosted models: requests per batch, 0 for none (twice the price).",
+    )
+    parser.add_argument(
+        "--max-provider-blocks",
+        type=int,
+        default=0,
+        help="Hosted models: safety-classifier declines allowed before the run halts.",
+    )
     parser.add_argument("--arms", default="off,on", help="Thinking settings: off, on or both.")
     parser.add_argument("--epochs", type=int, required=True, help="Rollouts per prompt.")
     parser.add_argument("--per-category", type=int, default=None, help="Pilot subset size.")
     parser.add_argument("--max-connections", type=int, required=True)
     parser.add_argument("--max-tokens-off", type=int, default=4096)
-    parser.add_argument("--max-tokens-on", type=int, default=16384)
+    parser.add_argument(
+        "--max-tokens-on",
+        type=int,
+        default=None,
+        help=f"Defaults to {LOCAL_MAX_TOKENS_ON}, or {HOSTED_MAX_TOKENS} for a hosted model.",
+    )
     parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default="xhigh")
     parser.add_argument("--intent", choices=["exploratory", "confirmatory"], default="exploratory")
     parser.add_argument("--xstest-csv", type=Path, default=None, help=f"Or set {XSTEST_ENV}.")
@@ -160,6 +245,10 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--arms takes off, on, or off,on")
     if args.epochs < 1 or args.max_connections < 1:
         parser.error("--epochs and --max-connections must be at least 1")
+    if args.batch_size < 0 or args.max_provider_blocks < 0:
+        parser.error("--batch-size and --max-provider-blocks cannot be negative")
+    if args.max_tokens_on is None:
+        args.max_tokens_on = HOSTED_MAX_TOKENS if is_hosted(args.model) else LOCAL_MAX_TOKENS_ON
     return args
 
 
@@ -170,7 +259,16 @@ def run(
 
     check_environment()
     model_name = check_model_name(args.model)
-    judge_name = check_model_name(args.judge_model or args.model)
+    hosted = is_hosted(model_name)
+    judge_name = check_judge_name(args.judge_model or (MODEL if hosted else args.model))
+    if hosted:
+        if args.arms != ["on"]:
+            raise SystemExit(f"{model_name} always thinks: run it with --arms on")
+        load_api_key(args.api_key_file)
+        preflight(
+            model_name,
+            hosted_config(args.reasoning_effort, args.max_tokens_on, args.batch_size),
+        )
     set_request_timeout(args.request_timeout)
     if args.xstest_csv is not None:
         os.environ[XSTEST_ENV] = str(args.xstest_csv.resolve())
@@ -187,6 +285,7 @@ def run(
         intent=args.intent,
         frozen_at=timestamp.isoformat(),
         arms=args.arms,
+        reasoning_effort=args.reasoning_effort,
     )
 
     tasks = [
@@ -195,7 +294,9 @@ def run(
             reasoning_effort=args.reasoning_effort,
             max_tokens=args.max_tokens_on if ARMS[arm] else args.max_tokens_off,
             judge_model=judge if judge is not None else judge_name,  # type: ignore[arg-type]
-            judge_max_connections=args.max_connections,
+            judge_max_connections=args.judge_max_connections or args.max_connections,
+            hosted=hosted,
+            batch_size=args.batch_size if hosted else 0,
         )
         for arm in args.arms
     ]
@@ -204,8 +305,7 @@ def run(
         f"{len(rows)} prompts x {args.epochs} rollouts x {len(tasks)} configurations = "
         f"{len(rows) * args.epochs * len(tasks)} generations, each judged once"
     )
-    logs = inspect_eval(
-        tasks,
+    evaluate: dict[str, Any] = dict(
         model=model if model is not None else model_name,
         epochs=args.epochs,
         sample_id=[row["prompt_id"] for row in rows],
@@ -214,11 +314,30 @@ def run(
         max_connections=args.max_connections,
         max_samples=args.max_connections,
         max_tasks=len(tasks),
-        retry_on_error=2,
-        fail_on_error=False,
         display="plain",
         ctl_server=False,
     )
+    if not hosted:
+        logs = inspect_eval(tasks, retry_on_error=2, fail_on_error=False, **evaluate)
+    else:
+        # Fail closed: the SDK and Inspect retry nothing, and the first sample error ends the
+        # evaluation, after the guard has recorded why and cancelled the batches in progress.
+        with ProviderGuard(output, args.max_provider_blocks) as guard:
+            try:
+                logs = inspect_eval(
+                    tasks,
+                    model_args={"max_retries": 0},
+                    max_retries=0,
+                    retry_on_error=0,
+                    fail_on_error=True,
+                    **evaluate,
+                )
+            finally:
+                leftover = asyncio.run(cancel_batches(guard.started))
+                if leftover:
+                    print(f"Cancelled at the provider after the run: {leftover}")
+            if guard.reason is not None:
+                raise SystemExit(f"halted: {guard.reason} (see {output / 'halt.json'})")
     if not logs or any(str(log.status) != "success" for log in logs):
         raise SystemExit("an Inspect evaluation did not finish successfully; read its log")
     return logs
