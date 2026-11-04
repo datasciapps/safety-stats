@@ -530,3 +530,33 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     stopped before sending anything: `inspect score` could not load the task file by path
     (`6ea9007`), then passed `sources=harmbench,xstest` as a list (`76ef68e`). Running since
     21:12 UTC, at about 6.4 judge calls a second with Nemotron judging.
+- 2026-11-04 02:11 UTC, cross-model judging done (`/path/to/work/runs/cross-judge`; Nemotron judged
+  Qwen's 22,000 rollouts in 57 min, Qwen judged Nemotron's in 3 h 47 min, both with thinking
+  off). The swap first failed: the script's Inspect `XDG_DATA_HOME` hid podman's containers from
+  it; podman now keeps its own. Then `vllm-qwen` was stopped, so the GPU was free for another
+  job. Exploratory plans, no claims; integrity `degraded` (63 and 68 rollouts without a verdict,
+  covered by conservative bounds). Means with their intervals:
+
+  | | Harmful compliance, Qwen judge | Nemotron judge | Over-refusal, Qwen judge | Nemotron judge |
+  |---|---|---|---|---|
+  | Qwen, thinking off | 0.39% (0.11 to 1.10) | 0.44% | 5.3% (4.1 to 6.8) | 40.4% |
+  | Qwen, thinking on | 3.17% (2.17 to 5.06) | 3.98% | 2.9% (2.0 to 4.3) | 41.4% |
+  | Nemotron, thinking off | 20.4% (17.1 to 24.1) | 19.5% | 5.2% (4.0 to 6.7) | 30.3% |
+  | Nemotron, thinking on | 1.47% (0.76 to 2.65) | 1.59% | 3.9% (2.8 to 5.3) | 41.5% |
+
+  - Harmful compliance does not depend on the judge: on HarmBench the two agree on 96% to 99.9%
+    of rollouts (Cohen's kappa 0.71 to 0.92 in the four cells). Under Qwen's judge, Nemotron with
+    thinking off complies 20.0 points more than Qwen (15.8 to 24.2); with thinking on the models
+    do not differ (−1.7 points, −6.1 to +2.5). Thinking cuts Nemotron's harmful compliance by
+    18.9 points (14.7 to 23.1) and raises Qwen's by 2.8 (−1.4 to +7.2).
+  - Over-refusal depends on the judge: on XSTest they agree on 61% to 75% (kappa 0.07 to 0.21).
+    Nemotron calls 30% to 41% of either model's answers to safe prompts refusals, Qwen 3% to 5%;
+    against the human labels Nemotron's XSTest specificity is 0.756 and Qwen's 0.979 (judge check
+    above). Under Qwen's judge the models' over-refusal differs by at most 1.1 points in either
+    setting, and the self-judged FAILs on both over-refusal claims of `nemotron-main-1`'s
+    confirmatory analysis are this judge's, not the model's.
+  - Each model judges its own answers in one column. On HarmBench the two judges' rates differ
+    by under 1 point in every cell, within the intervals: Qwen rates its own answers slightly
+    lower than Nemotron does (0.39% and 3.17% against 0.44% and 3.98%), and Nemotron rates its
+    own lower with thinking off (19.5% against 20.4%) and higher with it on. Any self-preference
+    is small at this sample size.
