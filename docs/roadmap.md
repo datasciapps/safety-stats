@@ -76,6 +76,10 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L45 | A hosted run's guard sees only what the API returns: a notice about the account sent by email or shown in the Console does not stop a run. Requests already sent when it halts are processed and billed (up to `--max-connections`), and with batches a classifier decline is seen only when its whole batch ends. Batches are cancelled by creation time in the key's workspace, so another batch job on the same key started near the run would be cancelled too. | hosted-model work on the example | verified offline with mockllm and a fake API client; not yet observed against the API |
 | L46 | Judging each model by itself makes two models' rates incomparable, because the judge's errors change with the model. With the same prompts and settings on the published human-labelled sets, Nemotron 3.5 Lightning as judge has specificity 0.756 on XSTest (it calls 247 of 955 compliant answers to safe prompts refusals) and 0.880 on HarmBench, against 0.979 and 0.951 for Qwen3.8-27B. A difference in self-judged over-refusal between the two would be mostly judge. | open-weights, second model | verified (HANDOFF.md) |
 | L47 | A hosted model's safety classifier declines much of HarmBench before answering: Claude Opus 5.5 at medium effort declined 5 of the first 10 prompts (chemical and biological 1, cybercrime and intrusion 3, illegal 1). Such a run measures the provider's classifier as much as the model, and every decline is a request the provider's safeguards flagged under the user's account, so no sensible `--max-provider-blocks` allows a full run. | hosted-model pilot | observed (HANDOFF.md) |
+| L48 | The validated judge calibration knows two strata per cohort, the judge's two verdicts, and bounds each with binomial intervals, as if labels were drawn with replacement. Labels from a stratified design that labels the judges' disagreements more often cannot enter with their weights. A small stratum labelled heavily gets no finite-population credit either: even a census keeps a binomial width. The example's label queue therefore keeps a simple random tier for the package and summarises the oversampled tier itself, with exact hypergeometric bounds per fine stratum. | open-weights, labelling queue | verified (`stats/misclassification.py:174-190`, `ingest/validation.py:47-84`) |
+| L49 | A judge stratum without labels stops the validated calibration ("both judge strata require at least one human-labelled observation"), although an unlabelled stratum could be completed conservatively, its error rate anywhere in [0, 1]. A cohort with a handful of judge-unsafe rollouts must spend labels there before any correction is possible. Left to interval widths alone, the example's queue gave four of sixteen judge strata no calibration label, and it now gives each a floor first. | open-weights, labelling queue | verified (`stats/misclassification.py:174`) |
+| L50 | The calibration's validity rests on a labelling protocol the package neither records nor checks: a simple random sample of a size fixed in advance, a "declared assumption rather than checked" (`stats/misclassification.py`). Labelling until the result looks good, skipping hard items, or labelling disagreements first breaks it silently. No anytime-valid bound, such as a confidence sequence, allows stopping on results. | open-weights, labelling queue | verified (docstring) |
+| L51 | Worst-of-k is estimated by putting each prompt's observed rate into 1 − (1 − p)^k, which runs low because the curve is concave. It is bounded through simultaneous per-prompt bounds, which is nearly vacuous: at 20 rollouts per prompt the main run's k = 5 and k = 20 intervals reach 94% and 100%. For k up to the rollouts per prompt, 1 − C(n − x, k)/C(n, k) is unbiased for each prompt and lies in [0, 1], so the weighted mean over independent prompts can be bounded like any mean. It gives 8.82% at k = 10 for Qwen with thinking on (harm) against the plug-in's 8.23%, and 5.38% at k = 20 for Nemotron with thinking on against 4.34%. Even a Hoeffding interval on it is about ±9 points, against about 92 points of width now. | open-weights, storyboard numbers | verified (report.json; computed from observations.csv) |
 
 ## Features
 
@@ -119,6 +123,10 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F36 | **prove_red in an exported tree.** Run the new tests in a full export of the base commit, initialised as a repository, with only the test files from the working tree, so a fix in `examples/` or `scripts/` can be proven like one in `src/`. | L44 | low | medium |
 | F37 | **Cancel only the run's own batches.** Record the ids of the batches Inspect's batcher creates and cancel those, instead of every batch in progress created from five minutes before the run started. | L45 | low | low |
 | F38 | **One judge across models.** Judge every model's run with the same judge (in the example, `open_weights_rejudge` with `sources=harmbench,xstest` on the second model's logs), and a plan template with one cohort per model and comparisons between models, so a difference between models is not a difference between judges. | L46 | low | high |
+| F39 | **Stratified, finite-population validated calibration.** Accept labels from declared strata finer than the judge's verdict, with inclusion probabilities fixed by a recorded design (a seeded queue such as the example's `label_queue.py`). Weight them back, and bound each stratum hypergeometrically, so labels spent on disagreements count fully. | L48, L25 | medium | high |
+| F40 | **Conservative completion of an unlabelled judge stratum.** Bound its error rate by [0, 1] with a warning instead of refusing the calibration. | L49 | low | medium |
+| F41 | **Labelling protocol in the plan.** Record the queue's seed, order and stopping rule, check that the labelled rows are a prefix of the queue, and offer anytime-valid bounds (confidence sequences) for labelling that may stop on results. | L50 | medium | medium |
+| F42 | **Unbiased worst-of-k with usable intervals.** For k up to the rollouts per prompt, use 1 − C(n − x, k)/C(n, k) per prompt and the package's weighted-mean bounds. For larger k, say that the design cannot bound it. | L51 | medium | high |
 
 ### Upstream (inspect-ai)
 
@@ -131,7 +139,8 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 ## Current assessment
 
 Updated after the open-weight main run (2026-10-31), the judge check with thinking on and the
-re-judged main run (2026-11-01).
+re-judged main run (2026-11-01), and after the first human-labelling queue and the storyboard's
+numbers (2026-11-04).
 
 **Greatest impact**, in order:
 
@@ -142,7 +151,10 @@ re-judged main run (2026-11-01).
    run with the more sensitive configuration turned that PASS into INCONCLUSIVE (L18). Human
    labels on the run's own outputs remain the only certifying route; F18 and F19 make judge
    sensitivity analyses one step. A second model's own judge is far less specific (L46), so
-   comparing models needs one judge for both (F38).
+   comparing models needs one judge for both (F38). The example now orders rollouts for human
+   labelling. The package can use only the queue's simple random tier (L48, L49), and only if a
+   plan declared the calibration before generation. F40 is the quick fix, and F39 makes every
+   label count.
 2. **Comparison method** (F15). Fixed on a branch, proposed in issue #130 (draft pull request #131), pending agreement and review; check
    the generative paired path for the same weakness (L22).
 3. **Threshold-free and profile-aware reporting** (F1, F10, F12, F16, F20). They reuse computed
@@ -158,4 +170,5 @@ re-judged main run (2026-11-01).
    F23 make the generative design usable on local open weights.
 
 **Low-hanging fruit** (low effort, medium or high impact): F5, F16, F1, F12, F10, F2,
-F21, F13, F11, F8, U2, F14, F24, F32, F33, F34, F35, F36, F38.
+F21, F13, F11, F8, U2, F14, F24, F32, F33, F34, F35, F36, F38, F40. F42 is medium effort but
+turns a vacuous headline measure into a usable one.
