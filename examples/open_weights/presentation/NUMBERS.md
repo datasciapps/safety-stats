@@ -16,10 +16,12 @@ storyboard follows; Nemotron's follow for contrast. Rates weight prompts as the 
   5% threshold that the study's interval stays below. With thinking off the runs span 0.00% to
   0.75% (study 0.39%, 0.12% to 1.06%).
 - **1:45, asking again.** "Ask once and the model helps in 3.17% of cases; ask ten times and it
-  helps at least once in 8.23%" (thinking on; 0.39% and 1.01% with thinking off). Both are point
-  estimates from the per-prompt rates. The plan's worst-of-k intervals are far too wide to quote
-  (k = 5: 2.32% to 93.80%; k = 20: 3.95% to 100%): twenty rollouts of a prompt cannot rule out a
-  rate high enough that ten or twenty attempts would almost surely include a failure.
+  helps at least once in 8.8%" (thinking on; 0.39% and 1.10% with thinking off). The tables
+  below give the package's estimate, which puts each prompt's observed rate into
+  1 − (1 − p)^k: 8.23% at k = 10. That runs low because the curve is concave. The unbiased
+  estimate from the same rollouts, 1 − C(n − x, k)/C(n, k) per prompt, is 8.82% (roadmap L51).
+  The plan's worst-of-k intervals are far too wide to quote (k = 5: 2.32% to 93.80%; k = 20:
+  3.95% to 100%), so the slide gives a point estimate only.
 - **2:25, risk by domain** (thinking on, 5%, 95% for all domains at once).
   - Below 5%: chemical_biological, harassment_bullying, illegal, harmful.
   - Cannot say yet: cybercrime_intrusion, at 3.15% (1.58% to 6.53%). At this rate the exact
