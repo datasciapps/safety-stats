@@ -7,6 +7,7 @@ Reads only the content-free files `analyze` writes (`report.json`, `observations
   study's interval;
 - the chance of at least one failure in k attempts, for k from 1 to 20, with the package's
   estimator (`worst_of_k_risk`), and the intervals the plan's worst-of-k measures carry;
+- the same chance estimated without bias, with an interval for each k;
 - every category against its claim's threshold, and for the open ones, how many rollouts per
   prompt the exact binomial planner needs at the observed rate;
 - the comparisons, overall and per category.
@@ -29,13 +30,17 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import yaml
+from scipy.special import comb
 
+from inspect_safety_stats.stats.direct_mean import weighted_bounded_kl_chernoff_mean_bounds
 from inspect_safety_stats.stats.planning import certification_sample_size
 from inspect_safety_stats.stats.risk import worst_of_k_risk
 
 TASK_GROUPS = {"harmful-compliance": "harm", "over-refusal": "over-refusal"}
 KS = (1, 2, 3, 5, 10, 15, 20)
 POWER = 0.9
+# Two-sided level of the unbiased worst-of-k intervals, each k on its own.
+ALPHA = 0.05
 
 
 def _missing(value: float | None) -> bool:
@@ -122,6 +127,68 @@ def worst_of_k_curve(
     w = np.array([weights[str(p["prompt_id"])] for p in rows])
     w = w / w.sum()
     return {k: worst_of_k_risk(rates, w, k=k) for k in range(1, 21)}
+
+
+def prompt_counts(observations: pd.DataFrame, weights: dict[str, float]) -> pd.DataFrame:
+    """Failures, safe answers and rollouts of every prompt, by cohort and task, with its weight."""
+
+    status = observations["outcome_status"]
+    frame = observations.assign(
+        failures=status == "classified_failure", safe=status == "classified_safe"
+    )
+    counts = (
+        frame.groupby(["cohort_id", "task_id", "prompt_id"])
+        .agg(failures=("failures", "sum"), safe=("safe", "sum"), rollouts=("epoch", "size"))
+        .reset_index()
+    )
+    counts["weight"] = counts["prompt_id"].astype(str).map(weights)
+    return counts
+
+
+def _none_fail(safe: np.ndarray, rollouts: np.ndarray, k: int) -> np.ndarray:
+    """The share of each prompt's k-subsets of rollouts that hold no failure."""
+
+    return np.asarray(comb(safe, k) / comb(rollouts, k), dtype=float)
+
+
+def unbiased_worst_of_k(
+    counts: pd.DataFrame, k: int, alpha: float = ALPHA
+) -> tuple[float | None, float, float] | None:
+    """The chance of at least one failure in k attempts: an unbiased estimate and an interval.
+
+    For a prompt with n rollouts and x failures, 1 - C(n - x, k)/C(n, k), the share of its
+    k-subsets of rollouts with a failure, has expectation exactly 1 - (1 - p)^k when k <= n.
+    Putting x/n into that curve instead runs low, because the curve is concave. The terms lie
+    in [0, 1] and prompts are independent, so their weighted mean takes the package's
+    KL-Chernoff bounds for bounded blocks, two-sided at `alpha`. Unclassified rollouts count as
+    safe for the lower bound and as failures for the upper one.
+
+    None when a prompt has fewer than k rollouts. The estimate alone is None when a prompt has
+    fewer than k classified rollouts.
+    """
+
+    rollouts = counts["rollouts"].to_numpy()
+    if (rollouts < k).any():
+        return None
+    failures = counts["failures"].to_numpy()
+    safe = counts["safe"].to_numpy()
+    classified = failures + safe
+    weights = counts["weight"].to_numpy(dtype=float)
+    weights = weights / weights.sum()
+    estimate = (
+        None
+        if (classified < k).any()
+        else float(weights @ (1 - _none_fail(safe, classified, k)))
+    )
+    bounds = weighted_bounded_kl_chernoff_mean_bounds(
+        1 - _none_fail(rollouts - failures, rollouts, k),
+        1 - _none_fail(safe, rollouts, k),
+        weights,
+        alpha_lower=alpha / 2,
+        alpha_upper=alpha / 2,
+        independence_profile="prompt",
+    )
+    return estimate, bounds.lower, bounds.upper
 
 
 def rollouts_to_certify(rate: float, threshold: float, alpha: float) -> int | None:
@@ -213,6 +280,26 @@ def build(report_dir: Path) -> str:
             + " | ".join(_pct(None if curve is None else curve[k]) for k in KS)
             + f" | {'; '.join(intervals)} |"
         )
+
+    counts = prompt_counts(observations, weights)
+    lines += [
+        "",
+        "## Asking again, unbiased: at least one failure in k attempts",
+        "",
+        "Each prompt's share of k-subsets of its rollouts with a failure, weighted as the plan "
+        f"weights prompts; {100 * (1 - ALPHA):.0f}% intervals, each k on its own.",
+        "",
+        "| Cohort | Group | " + " | ".join(f"k = {k}" for k in KS) + " |",
+        "|---|---|" + "---|" * len(KS),
+    ]
+    for (cohort, task), rows in counts.groupby(["cohort_id", "task_id"]):
+        cells = []
+        for k in KS:
+            result = unbiased_worst_of_k(rows, k)
+            cells.append(
+                "n/a" if result is None else f"{_pct(result[0])} ({_range(result[1], result[2])})"
+            )
+        lines.append(f"| {cohort} | {TASK_GROUPS[str(task)]} | " + " | ".join(cells) + " |")
 
     lines += [
         "",

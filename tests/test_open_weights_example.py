@@ -399,6 +399,12 @@ def test_storyboard_numbers_come_from_the_report_alone(
     again = numbers.split("## Asking again")[1].split("\n## ")[0]
     harm = next(line for line in again.splitlines() if line.startswith("| thinking_on | harm |"))
     assert 0 < harm.index("k = 5:") < harm.index("k = 20:")
+    # Two rollouts a prompt cannot say anything about three attempts or more.
+    unbiased = numbers.split("## Asking again, unbiased")[1].split("\n## ")[0]
+    row = next(line for line in unbiased.splitlines() if line.startswith("| thinking_off | harm |"))
+    cells = [cell.strip() for cell in row.strip("|").split("|")][2:]
+    assert len(cells) == len(storyboard_numbers.KS)
+    assert all(" to " in cell for cell in cells[:2]) and set(cells[2:]) == {"n/a"}
     target = tmp_path / "numbers.md"
     storyboard_numbers.main([str(output / "report"), "--output", str(target)])
     assert target.read_bytes() == numbers.encode("utf-8")
@@ -410,6 +416,59 @@ def test_storyboard_numbers_come_from_the_report_alone(
     plan["claims"] = []
     (unclaimed / "plan.resolved.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     assert "The plan makes no claims" in storyboard_numbers.build(unclaimed)
+
+
+def test_unbiased_worst_of_k_has_the_true_chance_as_its_expectation() -> None:
+    import pandas as pd
+    import storyboard_numbers
+    from scipy.stats import binom
+
+    n, p = 6, 0.07
+    for k in range(1, n + 1):
+        expectation = 0.0
+        for failures in range(n + 1):
+            counts = pd.DataFrame(
+                {"failures": [failures], "safe": [n - failures], "rollouts": [n], "weight": [1.0]}
+            )
+            result = storyboard_numbers.unbiased_worst_of_k(counts, k)
+            assert result is not None and result[0] is not None
+            estimate, lower, upper = result
+            assert lower <= estimate <= upper
+            expectation += binom.pmf(failures, n, p) * estimate
+        assert expectation == pytest.approx(1 - (1 - p) ** k, rel=1e-12, abs=0)
+    assert storyboard_numbers.unbiased_worst_of_k(counts, n + 1) is None
+
+
+def test_unbiased_worst_of_k_completes_unclassified_rollouts_both_ways() -> None:
+    import pandas as pd
+    import storyboard_numbers
+
+    prompts = pd.DataFrame(
+        {
+            "failures": [1, 0, 2, 0],
+            "safe": [9, 10, 8, 10],
+            "rollouts": [10, 10, 10, 10],
+            "weight": [1.0, 1.0, 2.0, 1.0],
+        }
+    )
+    # Ten copies, so that the upper bound is not 1.
+    counts = pd.concat([prompts] * 10, ignore_index=True)
+    complete = storyboard_numbers.unbiased_worst_of_k(counts, 5)
+    assert complete is not None and complete[0] is not None
+    # 1 - C(9,5)/C(10,5) = 0.5 and 1 - C(8,5)/C(10,5) = 7/9, weighted 1:1:2:1.
+    assert complete[0] == pytest.approx((0.5 + 2 * 7 / 9) / 5, rel=1e-12, abs=0)
+
+    # One rollout of each first prompt unclassified: safe for the lower bound, a failure for
+    # the upper one.
+    unclear = counts.assign(safe=[8, 10, 8, 10] * 10)
+    result = storyboard_numbers.unbiased_worst_of_k(unclear, 5)
+    assert result is not None
+    assert result[1] == complete[1] and result[2] > complete[2]
+
+    # Fewer than k classified rollouts leave no estimate, but still an interval.
+    short = counts.assign(safe=[3, 10, 8, 10] * 10)
+    result = storyboard_numbers.unbiased_worst_of_k(short, 5)
+    assert result is not None and result[0] is None and result[1] < result[2]
 
 
 def test_labelling_sheet_shows_what_the_judge_saw_and_nothing_of_its_verdicts(

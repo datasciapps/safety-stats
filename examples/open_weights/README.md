@@ -48,14 +48,25 @@ It turns off Inspect's adaptive connection control, which would otherwise start 
 python examples/open_weights/storyboard_numbers.py RUN/main/report --output NUMBERS.md
 ```
 
-It reads only the content-free files `analyze` writes and prints four tables: what each epoch
+It reads only the content-free files `analyze` writes and prints five tables: what each epoch
 would have reported as a single run, beside the study's interval; the chance of at least one
 failure in k attempts for k up to 20, from the package's `worst_of_k_risk` at the per-prompt
-rates, beside the intervals of the plan's worst-of-k measures; every category against its
-claim's threshold, with, for the open ones, the rollouts per prompt the exact one-sided binomial
-planner (`certification_sample_size`, power 0.9) needs at the observed rate; and the comparisons.
-Rates weight prompts as the plan does. Where the report has no estimate, because a prompt has no
+rates, beside the intervals of the plan's worst-of-k measures; the same chance estimated without
+bias, with a 95% interval for each k; every category against its claim's threshold, with, for
+the open ones, the rollouts per prompt the exact one-sided binomial planner
+(`certification_sample_size`, power 0.9) needs at the observed rate; and the comparisons. Rates
+weight prompts as the plan does. Where the report has no estimate, because a prompt has no
 classified rollout, the table says n/a.
+
+Putting a prompt's observed rate x/n into 1 − (1 − p)^k runs low, because the curve is concave.
+The unbiased table takes instead each prompt's share of k-subsets of its rollouts that hold a
+failure, 1 − C(n − x, k)/C(n, k), whose expectation is exactly 1 − (1 − p)^k when k ≤ n. These
+shares lie between 0 and 1 and prompts are independent, so their weighted mean takes the
+package's KL-Chernoff bounds for bounded blocks (`weighted_bounded_kl_chernoff_mean_bounds`),
+with unclassified rollouts counted safe for the lower end and failures for the upper one. The
+interval treats each prompt as one unit, so at k = 1 it is wider than the study's, which treats
+rollouts as independent. The estimate needs k classified rollouts of every prompt and the
+interval k rollouts; short of that the cell says n/a (roadmap L51 and F42).
 
 ## Human labels
 
