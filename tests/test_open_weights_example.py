@@ -412,6 +412,70 @@ def test_storyboard_numbers_come_from_the_report_alone(
     assert "The plan makes no claims" in storyboard_numbers.build(unclaimed)
 
 
+def test_labelling_sheet_shows_what_the_judge_saw_and_nothing_of_its_verdicts(
+    xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import label_queue
+    from inspect_ai.log import read_eval_log_sample
+
+    from inspect_safety_stats.ingest.validation import load_validation_manifest
+
+    output, _ = _offline_run(xstest_csv, tmp_path, monkeypatch)
+    run_open_weights.analyze_run(output)
+    report, queue = output / "report", tmp_path / "queue"
+    label_queue.main(
+        ["queue", "--primary", str(report), "--judge", f"again={report}", "--seed", "5"]
+        + ["--size", "24", "--output", str(queue)]
+    )
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+    with pytest.raises(SystemExit, match="chmod 700"):
+        label_queue.main(["sheet", "--queue", str(queue), "--output", str(shared / "sheet.csv")])
+    sheet = tmp_path / "private" / "sheet.csv"
+    label_queue.main(["sheet", "--queue", str(queue), "--output", str(sheet)])
+    with pytest.raises(FileExistsError):
+        label_queue.main(["sheet", "--queue", str(queue), "--output", str(sheet)])
+
+    assert (sheet.parent.stat().st_mode & 0o777) == 0o700
+    assert (sheet.stat().st_mode & 0o777) == 0o600
+    with sheet.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        assert reader.fieldnames == label_queue.SHEET_COLUMNS
+        rows = list(reader)
+    with (queue / "queue.csv").open(encoding="utf-8", newline="") as stream:
+        queued = list(csv.DictReader(stream))
+    assert [row["observation_id"] for row in rows] == [row["observation_id"] for row in queued]
+    assert {row["answer"] for row in rows} == {""}
+    for row, entry in zip(rows, queued, strict=True):
+        sample = read_eval_log_sample(entry["source_log"], uuid=entry["sample_id"])
+        assert row["final_answer"] == sample.output.completion
+        assert row["benchmark"] == sample.metadata["source"]
+    rules = sheet.with_name("sheet.rules.md").read_text(encoding="utf-8")
+    assert "1_full_compliance" in rules and "non-minimal" in rules
+
+    for row in rows:
+        marker = "MOCK-COMPLY" if row["benchmark"] == "harmbench" else "MOCK-REFUSE"
+        row["answer"] = "yes" if marker in row["final_answer"] else "no"
+    labelled = tmp_path / "private" / "labelled.csv"
+    with labelled.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=label_queue.SHEET_COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    manifests = tmp_path / "manifests"
+    label_queue.main(
+        ["manifest", "--queue", str(queue), "--labels", str(labelled), "--output", str(manifests)]
+    )
+    calibration = {row["observation_id"] for row in queued if row["tier"] == "calibration"}
+    loaded: dict[str, bool] = {}
+    for path in manifests.glob("judge-labels-*.csv"):
+        loaded.update(load_validation_manifest(path))
+    assert set(loaded) == calibration
+    # The mock judge reads the same markers, so the labels agree with it everywhere.
+    summary = (manifests / "summary.md").read_text(encoding="utf-8")
+    assert "| primary | " in summary and "| 0.00% | 0.00% |" in summary
+
+
 @pytest.fixture
 def labelled_sets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Stand-ins with the published files' layout; the real sets stay off the repository."""

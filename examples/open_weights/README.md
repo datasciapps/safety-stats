@@ -15,6 +15,7 @@ through the same task, judged by the local model (see [A hosted model](#a-hosted
 | `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations, and six claims with their thresholds, frozen before the main run. |
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
 | `storyboard_numbers.py` | The storyboard's numbers from one report folder (see [Storyboard numbers](#storyboard-numbers)). |
+| `label_queue.py` | Orders rollouts for human labelling, writes the labelling sheet, and turns the labels into validation manifests (see [Human labels](#human-labels)). |
 
 ## Guards
 
@@ -55,6 +56,53 @@ claim's threshold, with, for the open ones, the rollouts per prompt the exact on
 planner (`certification_sample_size`, power 0.9) needs at the observed rate; and the comparisons.
 Rates weight prompts as the plan does. Where the report has no estimate, because a prompt has no
 classified rollout, the table says n/a.
+
+## Human labels
+
+The judge's verdicts are the data, so the question is how often they are wrong. `label_queue.py`
+picks the rollouts people label, and their order, so that one set of labels serves two uses:
+
+- **Calibration.** A simple random sample of fixed size within each judge stratum (a cohort and
+  task's rollouts the judge called safe, or unsafe), which the package's validated judge
+  calibration needs. The sizes are set before any label: a few rows for every stratum first
+  (`--calibration-floor`; the package refuses a stratum without labels), then greedily, by how
+  much each extra label narrows the stratum's exact error-rate interval, times the stratum's size
+  and how close its cell is to its threshold.
+- **Oversampling.** The remaining rows go to fine strata, which split each judge stratum by the
+  other judges' verdicts and by whether the prompt's other rollouts drew the opposite verdict.
+  Every fine stratum gets a few rows first (`--floor`), then rows go where the expected error
+  variance is largest. Disagreements are labelled far more often than a random sample would label
+  them, and since every row's chance of selection is known, the summary weights them back.
+
+Each judge stratum is shuffled once with the seed, the calibration rows come from the front of
+the shuffle and the oversampling rows from beyond it, and nothing about the order depends on a
+label. Any prefix of the queue is therefore a valid design: label in order, without skipping,
+settle every "unsure" before making manifests, and stop when the time runs out, never because of
+what the labels show.
+
+```bash
+python examples/open_weights/label_queue.py queue --primary RUN/main/report \
+  --judge other=RUN/other-judge/report --seed N --size 1200 --output LABELS/queue
+python examples/open_weights/label_queue.py sheet --queue LABELS/queue --output PRIVATE/sheet.csv
+python examples/open_weights/label_queue.py manifest --queue LABELS/queue \
+  --labels PRIVATE/sheet.csv --output LABELS/manifests
+```
+
+`queue` and `manifest` write only identifiers, verdicts and counts. `sheet` writes the prompts and
+answers to be labelled, with one yes-or-no question per row and the judge's rules in a file beside
+it, but not the judges' verdicts. Its folder must be outside the repository and closed to everyone
+else (mode 700); the sheet is a new file with mode 600. `manifest` writes the calibration rows as
+one `judge-labels-<task>.csv` per task, and `summary.md` with each cell's corrected share and exact
+bounds and each judge's error rates.
+
+- The manifests are per task: the package pools a cohort's tasks into one judge stratum and
+  rejects labels for rollouts its plan does not hold, so per-benchmark error rates need one plan
+  per task.
+- The demo's plans were frozen without a judge calibration, and adding one afterwards is post
+  hoc, so corrections from labels on these runs are exploratory. A plan that is to use them
+  declares `inputs.judge_calibration` with `mode: validated` before its rollouts are generated.
+- Certifying one cell takes far more labels in its judge-safe stratum than a queue spread over
+  every cell gives it. `--cell COHORT/TASK` keeps a queue to the cells named.
 
 ## Another open-weight model
 
