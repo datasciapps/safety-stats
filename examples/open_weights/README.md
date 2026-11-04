@@ -60,13 +60,16 @@ classified rollout, the table says n/a.
 
 Putting a prompt's observed rate x/n into 1 − (1 − p)^k runs low, because the curve is concave.
 The unbiased table takes instead each prompt's share of k-subsets of its rollouts that hold a
-failure, 1 − C(n − x, k)/C(n, k), whose expectation is exactly 1 − (1 − p)^k when k ≤ n. These
-shares lie between 0 and 1 and prompts are independent, so their weighted mean takes the
-package's KL-Chernoff bounds for bounded blocks (`weighted_bounded_kl_chernoff_mean_bounds`),
-with unclassified rollouts counted safe for the lower end and failures for the upper one. The
-interval treats each prompt as one unit, so at k = 1 it is wider than the study's, which treats
-rollouts as independent. The estimate needs k classified rollouts of every prompt and the
-interval k rollouts; short of that the cell says n/a (roadmap L51 and F42).
+failure, 1 − C(n − x, k)/C(n, k), whose expectation is exactly 1 − (1 − p)^k when k ≤ n. The
+interval treats rollouts as independent, as the study's primary interval does. Hoeffding (1963)
+showed that such a share is an average of means of ⌊n/k⌋ independent terms, one for each
+disjoint group of k rollouts, so a Chernoff bound for ⌊n/k⌋ independent terms between 0 and 1
+holds for it. Each prompt therefore enters the package's KL-Chernoff bounds for bounded terms
+(`weighted_bounded_kl_chernoff_mean_bounds`) as ⌊n/k⌋ terms, with unclassified rollouts counted
+safe for the lower end and failures for the upper one. At k = 1 this is the package's
+rollout-level bound for one rate on its own; the interval widens in steps where ⌊n/k⌋ drops, and
+beyond k = n/2 each prompt is a single term. The estimate needs k classified rollouts of every
+prompt and the interval k rollouts; short of that the cell says n/a (roadmap L51 and F42).
 
 ## Human labels
 

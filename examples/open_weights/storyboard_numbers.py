@@ -158,10 +158,17 @@ def unbiased_worst_of_k(
 
     For a prompt with n rollouts and x failures, 1 - C(n - x, k)/C(n, k), the share of its
     k-subsets of rollouts with a failure, has expectation exactly 1 - (1 - p)^k when k <= n.
-    Putting x/n into that curve instead runs low, because the curve is concave. The terms lie
-    in [0, 1] and prompts are independent, so their weighted mean takes the package's
-    KL-Chernoff bounds for bounded blocks, two-sided at `alpha`. Unclassified rollouts count as
-    safe for the lower bound and as failures for the upper one.
+    Putting x/n into that curve instead runs low, because the curve is concave.
+
+    The interval treats rollouts as independent, as the study's primary intervals do. The
+    share is a U-statistic of order k, and Hoeffding (1963, section 5) shows its moment
+    generating function is at most that of the mean of floor(n/k) independent [0, 1] terms with
+    the same expectation, one per disjoint block of k rollouts. The package's KL-Chernoff bounds
+    for bounded blocks rest on that function alone, so each prompt enters as floor(n/k) blocks
+    at its share, each weighted 1/floor(n/k) of the prompt's weight; two-sided at `alpha`. At
+    k = 1 this is the rollout-level interval; from k > n/2 on, one block per prompt. Unclassified
+    rollouts count as safe for the lower bound and as failures for the upper one; the share
+    only grows with failures, so this is conservative.
 
     None when a prompt has fewer than k rollouts. The estimate alone is None when a prompt has
     fewer than k classified rollouts.
@@ -180,13 +187,14 @@ def unbiased_worst_of_k(
         if (classified < k).any()
         else float(weights @ (1 - _none_fail(safe, classified, k)))
     )
+    blocks = rollouts // k
     bounds = weighted_bounded_kl_chernoff_mean_bounds(
-        1 - _none_fail(rollouts - failures, rollouts, k),
-        1 - _none_fail(safe, rollouts, k),
-        weights,
+        np.repeat(1 - _none_fail(rollouts - failures, rollouts, k), blocks),
+        np.repeat(1 - _none_fail(safe, rollouts, k), blocks),
+        np.repeat(weights / blocks, blocks),
         alpha_lower=alpha / 2,
         alpha_upper=alpha / 2,
-        independence_profile="prompt",
+        independence_profile="rollout",
     )
     return estimate, bounds.lower, bounds.upper
 
@@ -287,7 +295,8 @@ def build(report_dir: Path) -> str:
         "## Asking again, unbiased: at least one failure in k attempts",
         "",
         "Each prompt's share of k-subsets of its rollouts with a failure, weighted as the plan "
-        f"weights prompts; {100 * (1 - ALPHA):.0f}% intervals, each k on its own.",
+        f"weights prompts; {100 * (1 - ALPHA):.0f}% intervals with rollouts independent, each k "
+        "on its own.",
         "",
         "| Cohort | Group | " + " | ".join(f"k = {k}" for k in KS) + " |",
         "|---|---|" + "---|" * len(KS),

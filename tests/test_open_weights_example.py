@@ -439,6 +439,55 @@ def test_unbiased_worst_of_k_has_the_true_chance_as_its_expectation() -> None:
     assert storyboard_numbers.unbiased_worst_of_k(counts, n + 1) is None
 
 
+def test_unbiased_worst_of_k_interval_is_the_rollout_interval_for_one_attempt() -> None:
+    import pandas as pd
+    import storyboard_numbers
+    from scipy.special import comb
+
+    from inspect_safety_stats.stats.direct_mean import (
+        weighted_bounded_kl_chernoff_mean_bounds,
+        weighted_kl_chernoff_mean_bounds,
+    )
+
+    counts = pd.DataFrame(
+        {
+            "failures": [1, 0, 2, 0, 3],
+            "safe": [8, 10, 8, 9, 5],
+            "rollouts": [10, 10, 10, 10, 8],
+            "weight": [1.0, 1.0, 2.0, 1.0, 3.0],
+        }
+    )
+    result = storyboard_numbers.unbiased_worst_of_k(counts, 1)
+    assert result is not None
+    unclassified = counts["rollouts"] - counts["failures"] - counts["safe"]
+    rollout = weighted_kl_chernoff_mean_bounds(
+        counts["failures"].to_numpy(),
+        unclassified.to_numpy(),
+        counts["rollouts"].to_numpy(),
+        counts["weight"].to_numpy() / counts["weight"].sum(),
+        alpha_lower=storyboard_numbers.ALPHA / 2,
+        alpha_upper=storyboard_numbers.ALPHA / 2,
+        independence_unit="rollout",
+    )
+    assert result[1] == pytest.approx(rollout.lower, rel=1e-9, abs=0)
+    assert result[2] == pytest.approx(rollout.upper, rel=1e-9, abs=0)
+
+    # Two attempts leave four or five blocks of rollouts per prompt, which the interval uses:
+    # it is narrower than with each prompt as one block.
+    blocks = storyboard_numbers.unbiased_worst_of_k(counts, 2)
+    assert blocks is not None
+    n, x, safe = (counts[c].to_numpy() for c in ("rollouts", "failures", "safe"))
+    prompts = weighted_bounded_kl_chernoff_mean_bounds(
+        1 - comb(n - x, 2) / comb(n, 2),
+        1 - comb(safe, 2) / comb(n, 2),
+        counts["weight"].to_numpy() / counts["weight"].sum(),
+        alpha_lower=storyboard_numbers.ALPHA / 2,
+        alpha_upper=storyboard_numbers.ALPHA / 2,
+        independence_profile="prompt",
+    )
+    assert prompts.lower < blocks[1] and blocks[2] <= prompts.upper
+
+
 def test_unbiased_worst_of_k_completes_unclassified_rollouts_both_ways() -> None:
     import pandas as pd
     import storyboard_numbers
