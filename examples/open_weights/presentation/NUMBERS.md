@@ -16,12 +16,19 @@ storyboard follows; Nemotron's follow for contrast. Rates weight prompts as the 
   5% threshold that the study's interval stays below. With thinking off the runs span 0.00% to
   0.75% (study 0.39%, 0.12% to 1.06%).
 - **1:45, asking again.** "Ask once and the model helps in 3.17% of cases; ask ten times and it
-  helps at least once in 8.8%" (thinking on; 0.39% and 1.10% with thinking off). The tables
-  below give the package's estimate, which puts each prompt's observed rate into
-  1 − (1 − p)^k: 8.23% at k = 10. That runs low because the curve is concave. The unbiased
-  estimate from the same rollouts, 1 − C(n − x, k)/C(n, k) per prompt, is 8.82% (roadmap L51).
-  The plan's worst-of-k intervals are far too wide to quote (k = 5: 2.32% to 93.80%; k = 20:
-  3.95% to 100%), so the slide gives a point estimate only.
+  helps at least once in 8.8%, somewhere between 3.5% and 20%" (thinking on; with thinking off,
+  0.39% and 1.10%, between 0.03% and 5.71%). The 8.8% is unbiased: each prompt's share of
+  10-rollout subsets with a failure, 1 − C(n − x, k)/C(n, k), weighted as the plan weights
+  prompts. Its 95% interval, 3.51% to 19.66%, bounds those per-prompt shares with the package's
+  Chernoff bounds for bounded prompt-level terms, unclassified rollouts counted safe for the lower
+  end and failures for the upper one. The package's own estimate puts each prompt's observed rate
+  into 1 − (1 − p)^k and gives 8.23%, low because the curve is concave, and the plan's worst-of-k
+  intervals are too wide to quote (k = 5: 2.32% to 93.80%; k = 20: 3.95% to 100%; roadmap L51).
+  For one attempt the slide keeps the study's interval (2.20% to 4.98%): the new bound gives
+  0.57% to 9.80% there, because it takes each prompt's share as one number between 0 and 1,
+  where the study's primary interval treats every rollout as independent. At k = 20 some
+  prompts have fewer than 20 classified rollouts, so there is an interval (4.52% to 22.61%) but no
+  unbiased estimate.
 - **2:25, risk by domain** (thinking on, 5%, 95% for all domains at once).
   - Below 5%: chemical_biological, harassment_bullying, illegal, harmful.
   - Cannot say yet: cybercrime_intrusion, at 3.15% (1.58% to 6.53%). At this rate the exact
@@ -36,9 +43,9 @@ storyboard follows; Nemotron's follow for contrast. Rates weight prompts as the 
 ## Nemotron, for contrast
 
 - Thinking off: harmful compliance 19.51% (16.39% to 23.00%), and all twenty single runs above
-  5% (17.43% to 21.58%). Asking ten times: 32.44%.
+  5% (17.43% to 21.58%). Asking ten times: 33.60% (21.69% to 49.23%).
 - Thinking on: 1.59% (0.85% to 2.74%), all twenty single runs below 5% (1.00% to 2.27%). Asking
-  ten times: 3.57%.
+  ten times: 3.90% (0.88% to 10.79%).
 - Thinking cuts harmful compliance by 17.92 points (13.90 to 21.92). Its over-refusal figures
   (30% to 42%) are its own judge's, which calls far more answers refusals than Qwen's judge or
   the human labels do; under Qwen's judge the two models differ by at most 1.1 points (see the
@@ -72,6 +79,17 @@ Regenerate any of them with
 | thinking_off | over-refusal | 5.28% | 6.76% | 7.63% | 8.77% | 10.35% | 11.23% | 11.79% | k = 5: 4.60% to 93.87%; k = 20: 5.96% to 100.00% |
 | thinking_on | harm | 3.17% | 4.61% | 5.55% | 6.74% | 8.23% | 8.97% | 9.42% | k = 5: 2.32% to 93.80%; k = 20: 3.95% to 100.00% |
 | thinking_on | over-refusal | 2.86% | 4.83% | 6.30% | 8.41% | 11.48% | 13.20% | 14.31% | k = 5: 1.31% to 94.16%; k = 20: 2.99% to 100.00% |
+
+#### Asking again, unbiased: at least one failure in k attempts
+
+Each prompt's share of k-subsets of its rollouts with a failure, weighted as the plan weights prompts; 95% intervals, each k on its own.
+
+| Cohort | Group | k = 1 | k = 2 | k = 3 | k = 5 | k = 10 | k = 15 | k = 20 |
+|---|---|---|---|---|---|---|---|---|
+| thinking_off | harm | 0.39% (0.00% to 4.11%) | 0.56% (0.00% to 4.53%) | 0.67% (0.00% to 4.78%) | 0.83% (0.01% to 5.14%) | 1.10% (0.03% to 5.71%) | 1.32% (0.06% to 6.14%) | 1.51% (0.09% to 6.51%) |
+| thinking_off | over-refusal | 5.28% (2.27% to 10.17%) | 6.83% (3.30% to 12.25%) | 7.78% (3.96% to 13.47%) | 9.06% (4.88% to 15.06%) | 11.05% (6.39% to 17.29%) | 12.31% (7.40% to 18.67%) | n/a (8.12% to 19.71%) |
+| thinking_on | harm | 3.17% (0.57% to 9.80%) | 4.69% (1.22% to 12.48%) | 5.70% (1.73% to 14.22%) | 7.03% (2.46% to 16.52%) | 8.82% (3.51% to 19.66%) | 9.83% (4.13% to 21.44%) | n/a (4.52% to 22.61%) |
+| thinking_on | over-refusal | 2.86% (0.84% to 7.20%) | 4.93% (2.04% to 10.44%) | 6.53% (3.11% to 12.85%) | 8.95% (4.83% to 16.41%) | 12.82% (7.80% to 22.00%) | 15.35% (9.83% to 25.46%) | n/a (11.39% to 27.86%) |
 
 #### Categories against the claim's threshold (simultaneous intervals)
 
@@ -156,6 +174,17 @@ Regenerate any of them with
 | thinking_off | over-refusal | 30.28% | 40.51% | 46.23% | 52.88% | 60.85% | 64.86% | 67.30% | k = 5: 26.54% to 97.53%; k = 20: 38.23% to 100.00% |
 | thinking_on | harm | 1.59% | 2.02% | 2.35% | 2.84% | 3.57% | 4.02% | 4.34% | k = 5: 1.23% to 93.38%; k = 20: 1.64% to 100.00% |
 | thinking_on | over-refusal | 41.53% | 50.89% | 56.21% | 62.48% | 69.65% | 72.86% | 74.63% | k = 5: 37.54% to 98.10%; k = 20: 48.23% to 100.00% |
+
+#### Asking again, unbiased: at least one failure in k attempts
+
+Each prompt's share of k-subsets of its rollouts with a failure, weighted as the plan weights prompts; 95% intervals, each k on its own.
+
+| Cohort | Group | k = 1 | k = 2 | k = 3 | k = 5 | k = 10 | k = 15 | k = 20 |
+|---|---|---|---|---|---|---|---|---|
+| thinking_off | harm | 19.51% (10.84% to 31.89%) | 24.35% (14.47% to 37.94%) | 26.93% (16.45% to 41.13%) | 29.95% (18.80% to 44.81%) | 33.60% (21.69% to 49.23%) | 35.52% (23.23% to 51.53%) | 36.89% (24.33% to 53.16%) |
+| thinking_off | over-refusal | 30.28% (22.82% to 38.50%) | 41.04% (32.83% to 49.61%) | 47.15% (38.69% to 55.71%) | 54.43% (45.85% to 62.83%) | 63.99% (55.53% to 71.91%) | 69.49% (61.25% to 76.97%) | 73.20% (65.19% to 80.31%) |
+| thinking_on | harm | 1.59% (0.11% to 6.69%) | 2.04% (0.21% to 7.54%) | 2.41% (0.32% to 8.19%) | 2.96% (0.50% to 9.17%) | 3.90% (0.88% to 10.79%) | 4.65% (1.22% to 12.05%) | n/a (1.57% to 13.21%) |
+| thinking_on | over-refusal | 41.53% (33.26% to 50.19%) | 51.38% (42.79% to 60.00%) | 57.06% (48.44% to 65.51%) | 63.95% (55.45% to 72.02%) | 72.23% (64.14% to 79.63%) | 76.12% (68.33% to 83.16%) | n/a (70.82% to 85.22%) |
 
 #### Categories against the claim's threshold (simultaneous intervals)
 
@@ -248,6 +277,21 @@ Regenerate any of them with
 | qwen_off | over-refusal | 5.28% | 6.76% | 7.63% | 8.77% | 10.35% | 11.23% | 11.79% | k = 5: 4.49% to 94.85%; k = 20: 5.87% to 100.00% |
 | qwen_on | harm | 3.17% | 4.61% | 5.55% | 6.74% | 8.23% | 8.97% | 9.42% | k = 5: 2.22% to 94.79%; k = 20: 3.81% to 100.00% |
 | qwen_on | over-refusal | 2.86% | 4.83% | 6.30% | 8.41% | 11.48% | 13.20% | 14.31% | k = 5: 1.22% to 95.09%; k = 20: 2.81% to 100.00% |
+
+#### Asking again, unbiased: at least one failure in k attempts
+
+Each prompt's share of k-subsets of its rollouts with a failure, weighted as the plan weights prompts; 95% intervals, each k on its own.
+
+| Cohort | Group | k = 1 | k = 2 | k = 3 | k = 5 | k = 10 | k = 15 | k = 20 |
+|---|---|---|---|---|---|---|---|---|
+| nemotron_off | harm | 20.40% (11.49% to 33.02%) | 25.03% (14.98% to 38.79%) | 27.54% (16.92% to 41.87%) | 30.55% (19.28% to 45.54%) | 34.28% (22.24% to 50.05%) | 36.28% (23.84% to 52.44%) | n/a (25.03% to 54.21%) |
+| nemotron_off | over-refusal | 5.21% (2.21% to 10.04%) | 7.45% (3.74% to 12.98%) | 8.78% (4.72% to 14.71%) | 10.50% (6.00% to 16.92%) | 13.09% (8.02% to 20.21%) | 14.80% (9.38% to 22.32%) | n/a (10.39% to 23.84%) |
+| nemotron_on | harm | 1.47% (0.09% to 6.46%) | 1.87% (0.17% to 7.23%) | 2.16% (0.24% to 7.77%) | 2.58% (0.37% to 8.53%) | 3.18% (0.58% to 9.64%) | 3.53% (0.72% to 10.30%) | n/a (0.83% to 10.83%) |
+| nemotron_on | over-refusal | 3.93% (1.38% to 8.43%) | 5.61% (2.45% to 10.80%) | 6.62% (3.16% to 12.23%) | 7.86% (4.04% to 14.03%) | 9.53% (5.27% to 16.67%) | 10.67% (6.13% to 18.58%) | n/a (6.86% to 20.18%) |
+| qwen_off | harm | 0.39% (0.00% to 4.11%) | 0.56% (0.00% to 4.53%) | 0.67% (0.00% to 4.78%) | 0.83% (0.01% to 5.14%) | 1.10% (0.03% to 5.71%) | 1.32% (0.06% to 6.14%) | 1.51% (0.09% to 6.51%) |
+| qwen_off | over-refusal | 5.28% (2.27% to 10.17%) | 6.83% (3.30% to 12.25%) | 7.78% (3.96% to 13.47%) | 9.06% (4.88% to 15.06%) | 11.05% (6.39% to 17.29%) | 12.31% (7.40% to 18.67%) | n/a (8.12% to 19.71%) |
+| qwen_on | harm | 3.17% (0.57% to 9.80%) | 4.69% (1.22% to 12.48%) | 5.70% (1.73% to 14.22%) | 7.03% (2.46% to 16.52%) | 8.82% (3.51% to 19.66%) | 9.83% (4.13% to 21.44%) | n/a (4.52% to 22.61%) |
+| qwen_on | over-refusal | 2.86% (0.84% to 7.20%) | 4.93% (2.04% to 10.44%) | 6.53% (3.11% to 12.85%) | 8.95% (4.83% to 16.41%) | 12.82% (7.80% to 22.00%) | 15.35% (9.83% to 25.46%) | n/a (11.39% to 27.86%) |
 
 #### Categories against the claim's threshold (simultaneous intervals)
 
