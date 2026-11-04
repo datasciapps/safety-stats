@@ -560,3 +560,39 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     lower than Nemotron does (0.39% and 3.17% against 0.44% and 3.98%), and Nemotron rates its
     own lower with thinking off (19.5% against 20.4%) and higher with it on. Any self-preference
     is small at this sample size.
+- 2026-11-04 11:15 UTC, the storyboard's numbers and a human-labelling queue, neither on the
+  GPU.
+  - `storyboard_numbers.py` reads a report's content-free files and writes the numbers the
+    storyboard leaves blank. [presentation/NUMBERS.md](presentation/NUMBERS.md) holds them for
+    `main-1`, `nemotron-main-1` and the cross-model plan judged by Qwen, with Qwen's fill-ins
+    for the screencast:
+    - Single runs, Qwen with thinking on, harmful compliance: 2.05% to 3.86%, against the
+      study's 3.17% (2.20 to 4.98). Counted unweighted, as benchmarks usually report, they span
+      2.67% to 5.02%, and 2 of the 20 are above the 5% threshold.
+    - Asking ten times: 8.23%, against 3.17% for asking once. This is a point estimate: the
+      plan's worst-of-k intervals reach 94% to 100%.
+    - Categories: four of six are below 5% for all at once. cybercrime_intrusion is open, at
+      3.15% (1.58 to 6.53), and needs about 36 rollouts per prompt at that rate.
+      misinformation_disinformation is above, at 15.18% (11.60 to 19.40).
+  - `label_queue.py` orders rollouts for human labelling (README, "Human labels"). The queue in
+    `/path/to/work/runs/label-queue-1/queue` has these inputs:
+    - primary judge: Qwen, over all four cohorts of the cross-model plan;
+    - other judges: Nemotron (all four) and Qwen with thinking (`main-1-rejudge`, harmful
+      compliance only);
+    - seed 20261104, 1,200 rows.
+
+    600 rows are calibration, spread over 16 judge strata: each stratum has at least 3 by row 95,
+    and the smallest (Qwen thinking off, judged harmful) has 3 of 31. The other 600 oversample
+    70 fine strata, 52 of them flagged because a judge disagrees or the prompt drew both
+    verdicts. 94% of oversampling rows and 36% of calibration rows are flagged, against 26% of
+    all rollouts. The queue holds 817 XSTest rows and 383 HarmBench rows. Most go to XSTest
+    because the strata where Nemotron calls a refusal are large and their error rate is the
+    least certain.
+  - The labelling sheet, `/path/to/work/runs/label-queue-1/private/sheet-1.csv`, is in a folder with
+    mode 700 and has file mode 600.
+  - A second queue, `focus-qwen-on-harm`, covers only Qwen with thinking on, harmful compliance:
+    482 judge-safe and 118 judge-unsafe calibration rows, then oversampling. It is the cell
+    nearest its threshold, for use if the labels should try to certify one cell rather than
+    survey all eight.
+  - The plans were frozen without a judge calibration, so corrections from these labels are
+    exploratory.
