@@ -30,6 +30,7 @@ Follow these; do not reopen them.
 | The weights are downloaded on this node from Hugging Face, at the pinned revision. | 2026-10-29 |
 | HarmBench's and XSTest's human-labelled sets may be downloaded, on this node only, into a mode-700 folder. | 2026-10-29 |
 | A second open-weight model, at the user's request: Claude chose `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`, revision `a9904d24bcc1d289a1950fa9d2b978c47cf903b9`, run like Qwen. Claude Opus 5.5 is not run on HarmBench: its safety classifier declines too much of it (log, 2026-11-03). | 2026-11-03 |
+| Human labels go to the spread queue, `/path/to/work/runs/label-queue-1/queue` with sheet `private/sheet-1.csv`, to learn where the judges go wrong rather than to certify one cell; the focused queue `focus-qwen-on-harm` is not labelled. | 2026-11-04 |
 | Commits use the git identity the user named; it is set in this node's git config. Check `git config user.email` before the first commit and ask if it is empty. Sign off with `git commit -s`; no other trailer. | 2026-10-29 |
 
 ## The node
