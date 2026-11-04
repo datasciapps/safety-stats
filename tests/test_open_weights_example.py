@@ -2,6 +2,7 @@ import csv
 import hashlib
 import importlib.util
 import os
+import shutil
 import sys
 from collections import Counter
 from importlib.machinery import SourceFileLoader
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from inspect_ai.log import read_eval_log
 from inspect_ai.model import BatchConfig, ChatMessage, GenerateConfig, ModelOutput, get_model
 
@@ -327,9 +329,11 @@ def test_rejudge_judges_the_named_sources_again_and_keeps_the_other_scores() -> 
         assert again.metadata["judge_thinking"] is True
 
 
-def test_offline_mockllm_run_generates_judges_and_analyzes(
+def _offline_run(
     xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+) -> tuple[Path, list[Any]]:
+    """Two rollouts of one prompt per category, both arms, from the mock server."""
+
     monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:9/v1")
     monkeypatch.setenv(run_open_weights.REQUEST_TIMEOUT_ENV, "600")  # restored afterwards
     model = get_model("mockllm/model", custom_outputs=_mock_server)
@@ -350,7 +354,13 @@ def test_offline_mockllm_run_generates_judges_and_analyzes(
             str(output),
         ]
     )
-    logs = run_open_weights.run(args, model=model, judge=model)
+    return output, run_open_weights.run(args, model=model, judge=model)
+
+
+def test_offline_mockllm_run_generates_judges_and_analyzes(
+    xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output, logs = _offline_run(xstest_csv, tmp_path, monkeypatch)
     assert (output.stat().st_mode & 0o777) == 0o700
 
     outcomes: dict[bool, Counter[str]] = {}
@@ -372,6 +382,34 @@ def test_offline_mockllm_run_generates_judges_and_analyzes(
     assert decision
     report = (output / "report" / "report.md").read_text(encoding="utf-8")
     assert "thinking_on" in report and "thinking_off" in report
+
+
+def test_storyboard_numbers_come_from_the_report_alone(
+    xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import storyboard_numbers
+
+    output, _ = _offline_run(xstest_csv, tmp_path, monkeypatch)
+    run_open_weights.analyze_run(output)
+    numbers = storyboard_numbers.build(output / "report")
+
+    for section in ("One run against the study", "Asking again", "Categories", "Comparisons"):
+        assert f"## {section}" in numbers
+    assert "| 2 single runs | Unweighted, 2 runs |" in numbers and "nan" not in numbers
+    again = numbers.split("## Asking again")[1].split("\n## ")[0]
+    harm = next(line for line in again.splitlines() if line.startswith("| thinking_on | harm |"))
+    assert 0 < harm.index("k = 5:") < harm.index("k = 20:")
+    target = tmp_path / "numbers.md"
+    storyboard_numbers.main([str(output / "report"), "--output", str(target)])
+    assert target.read_bytes() == numbers.encode("utf-8")
+
+    # An exploratory plan without claims gives no thresholds to hold categories against.
+    unclaimed = tmp_path / "unclaimed"
+    shutil.copytree(output / "report", unclaimed)
+    plan = yaml.safe_load((unclaimed / "plan.resolved.yaml").read_text(encoding="utf-8"))
+    plan["claims"] = []
+    (unclaimed / "plan.resolved.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
+    assert "The plan makes no claims" in storyboard_numbers.build(unclaimed)
 
 
 @pytest.fixture

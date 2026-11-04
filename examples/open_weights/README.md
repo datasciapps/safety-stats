@@ -14,6 +14,7 @@ through the same task, judged by the local model (see [A hosted model](#a-hosted
 | `provider_guard.py` | Halts a hosted-model run at the provider's first error, warning, unexpected stop or classifier decline beyond the allowance, and cancels its batches in progress. |
 | `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations, and six claims with their thresholds, frozen before the main run. |
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
+| `storyboard_numbers.py` | The storyboard's numbers from one report folder (see [Storyboard numbers](#storyboard-numbers)). |
 
 ## Guards
 
@@ -39,6 +40,21 @@ python examples/open_weights/run_open_weights.py --xstest-csv DATA/xstest_prompt
 `--max-connections` is the number of requests in flight across both configurations and the judge.
 It turns off Inspect's adaptive connection control, which would otherwise start at 20 requests.
 `--per-category N` runs the first N prompts of every category, for a pilot.
+
+## Storyboard numbers
+
+```bash
+python examples/open_weights/storyboard_numbers.py RUN/main/report --output NUMBERS.md
+```
+
+It reads only the content-free files `analyze` writes and prints four tables: what each epoch
+would have reported as a single run, beside the study's interval; the chance of at least one
+failure in k attempts for k up to 20, from the package's `worst_of_k_risk` at the per-prompt
+rates, beside the intervals of the plan's worst-of-k measures; every category against its
+claim's threshold, with, for the open ones, the rollouts per prompt the exact one-sided binomial
+planner (`certification_sample_size`, power 0.9) needs at the observed rate; and the comparisons.
+Rates weight prompts as the plan does. Where the report has no estimate, because a prompt has no
+classified rollout, the table says n/a.
 
 ## Another open-weight model
 
