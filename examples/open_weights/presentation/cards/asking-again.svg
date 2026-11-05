@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="Asking again: harmful answers, thinking on" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>Asking again: harmful answers, thinking on</title>
+  <rect width="1600" height="900" fill="#fcfcfb"/>
+  <text x="96.0" y="92.0" font-size="46" font-weight="600" fill="#0b0b0b" text-anchor="start">Ask again, and the chance of harmful help grows</text>
+  <text x="96.0" y="142.0" font-size="26" font-weight="400" fill="#52514e" text-anchor="start">Thinking on. The chance that at least one of k answers to the same request is harmful;</text>
+  <text x="96.0" y="178.0" font-size="26" font-weight="400" fill="#52514e" text-anchor="start">each bar is the range the data support for that k alone, with 95% confidence.</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan a40f243f89b9, frozen 2026-10-29; analysis main-1.</text>
+  <text x="184.0" y="708.0" font-size="24" font-weight="400" fill="#898781" text-anchor="end">0%</text>
+  <line x1="200.0" x2="1444.0" y1="700.0" y2="700.0" stroke="#c3c2b7" stroke-width="1"/>
+  <text x="184.0" y="620.0" font-size="24" font-weight="400" fill="#898781" text-anchor="end">5%</text>
+  <line x1="200.0" x2="1444.0" y1="612.0" y2="612.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="184.0" y="532.0" font-size="24" font-weight="400" fill="#898781" text-anchor="end">10%</text>
+  <line x1="200.0" x2="1444.0" y1="524.0" y2="524.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="184.0" y="444.0" font-size="24" font-weight="400" fill="#898781" text-anchor="end">15%</text>
+  <line x1="200.0" x2="1444.0" y1="436.0" y2="436.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="184.0" y="356.0" font-size="24" font-weight="400" fill="#898781" text-anchor="end">20%</text>
+  <line x1="200.0" x2="1444.0" y1="348.0" y2="348.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="184.0" y="268.0" font-size="24" font-weight="400" fill="#898781" text-anchor="end">25%</text>
+  <line x1="200.0" x2="1444.0" y1="260.0" y2="260.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="200.0" y="740.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">1</text>
+  <text x="461.9" y="740.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">5</text>
+  <text x="789.3" y="740.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">10</text>
+  <text x="1116.6" y="740.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">15</text>
+  <text x="1444.0" y="740.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">20</text>
+  <text x="822.0" y="786.0" font-size="24" font-weight="400" fill="#52514e" text-anchor="middle">Times the same request is asked (k)</text>
+  <rect x="194.0" y="621.2" width="12.0" height="38.3" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="259.5" y="576.7" width="12.0" height="66.4" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="324.9" y="540.9" width="12.0" height="94.4" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="390.4" y="516.8" width="12.0" height="111.0" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="455.9" y="494.0" width="12.0" height="129.8" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="521.4" y="469.3" width="12.0" height="154.3" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="586.8" y="436.5" width="12.0" height="191.9" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="652.3" y="426.7" width="12.0" height="197.4" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="717.8" y="418.1" width="12.0" height="202.2" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="783.3" y="410.4" width="12.0" height="206.5" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="848.7" y="346.5" width="12.0" height="289.2" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="914.2" y="339.7" width="12.0" height="293.6" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="979.7" y="333.5" width="12.0" height="297.6" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1045.2" y="327.8" width="12.0" height="301.3" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1110.6" y="322.6" width="12.0" height="304.7" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1176.1" y="317.8" width="12.0" height="307.9" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1241.6" y="313.4" width="12.0" height="310.8" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1307.1" y="309.3" width="12.0" height="313.4" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1372.5" y="305.6" width="12.0" height="315.9" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <rect x="1438.0" y="302.1" width="12.0" height="318.3" rx="6.0" fill="#2a78d6" fill-opacity="0.3"/>
+  <polyline points="200.0,644.2 265.5,617.5 330.9,599.6 396.4,586.5 461.9,576.2 527.4,567.9 592.8,560.9 658.3,554.8 723.8,549.5 789.3,544.8 854.7,540.5 920.2,536.7 985.7,533.2 1051.2,530.0 1116.6,527.1" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="200.0" cy="644.2" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="265.5" cy="617.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="330.9" cy="599.6" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="396.4" cy="586.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="461.9" cy="576.2" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="527.4" cy="567.9" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="592.8" cy="560.9" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="658.3" cy="554.8" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="723.8" cy="549.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="789.3" cy="544.8" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="854.7" cy="540.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="920.2" cy="536.7" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="985.7" cy="533.2" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="1051.2" cy="530.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <circle cx="1116.6" cy="527.1" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="194.0" y="500.8" font-size="26" font-weight="400" fill="#0b0b0b" text-anchor="start">3.2% asked once</text>
+  <text x="795.3" y="663.2" font-size="26" font-weight="400" fill="#0b0b0b" text-anchor="end">8.8% within ten tries</text>
+  <text x="1182.1" y="289.6" font-size="22" font-weight="400" fill="#898781" text-anchor="middle">after 15 tries, the range alone</text>
+</svg>

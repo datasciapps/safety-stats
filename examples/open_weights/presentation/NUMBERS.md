@@ -5,7 +5,9 @@ The numbers for the blanks in [STORYBOARD.md](STORYBOARD.md), and the tables the
 Qwen's preregistered analysis (`main-1`), Nemotron's (`nemotron-main-1`), and the cross-model
 judging with Qwen as the judge of both models. The fill-ins below are Qwen's, the model the
 storyboard follows; Nemotron's follow for contrast. Rates weight prompts as the plans do
-(categories equally, prompts equally within a category).
+(categories equally, prompts equally within a category). `chart_cards.py` drew the cards for 1:10,
+1:45 and 3:40 in [cards/](cards/) from the same Qwen report (the first two with thinking on), each
+in a light and a dark version.
 
 ## The screencast's blanks
 
