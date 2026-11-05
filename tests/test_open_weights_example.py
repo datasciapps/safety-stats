@@ -418,6 +418,65 @@ def test_storyboard_numbers_come_from_the_report_alone(
     assert "The plan makes no claims" in storyboard_numbers.build(unclaimed)
 
 
+def test_chart_cards_come_from_the_report_alone(
+    xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import xml.etree.ElementTree as ElementTree
+
+    import chart_cards
+
+    output, _ = _offline_run(xstest_csv, tmp_path, monkeypatch)
+    run_open_weights.analyze_run(output)
+    cards = tmp_path / "cards"
+    chart_cards.main([str(output / "report"), "--output-dir", str(cards)])
+
+    names = {f"{name}{suffix}.svg" for name in chart_cards.CARDS for suffix in ("", "-dark")}
+    assert {path.name for path in cards.iterdir()} == names
+    svg = "{http://www.w3.org/2000/svg}"
+    for name in chart_cards.CARDS:
+        light = ElementTree.parse(cards / f"{name}.svg").getroot()
+        dark = ElementTree.parse(cards / f"{name}-dark.svg").getroot()
+        assert light.get("viewBox") == "0 0 1600 900" and light.find(f"{svg}title") is not None
+        # The dark card is the same drawing in other colours.
+        assert [e.tag for e in light.iter()] == [e.tag for e in dark.iter()]
+        assert "nan" not in (cards / f"{name}.svg").read_text(encoding="utf-8").lower()
+    # Two rollouts a prompt bound at most two attempts: the background and two bars.
+    again = ElementTree.parse(cards / "asking-again.svg").getroot()
+    assert len(again.findall(f"{svg}rect")) == 3
+    # Each cohort is in the legend, and labels its box when it has one; the legend says when not.
+    report = chart_cards.Report.read(output / "report")
+    two_sides = (cards / "two-sides.svg").read_text(encoding="utf-8")
+    groups = ("harm", "over-refusal")
+    boxed = {
+        cohort: all(report.risks[(cohort, group)]["estimate"] is not None for group in groups)
+        for cohort in ("thinking_off", "thinking_on")
+    }
+    for cohort, has_box in boxed.items():
+        assert two_sides.count(f">{chart_cards.pretty(cohort)}<") == (2 if has_box else 1)
+    assert two_sides.count(">no estimate<") == list(boxed.values()).count(False)
+
+
+def test_chart_card_labels_take_the_first_clear_spot_and_collisions_are_reported() -> None:
+    import chart_cards
+
+    card = chart_cards.Card(chart_cards.THEMES["light"], "test")
+    card.text("taken", 400, 400, size=24)
+    card.keep_line_clear([(600, 380), (700, 380)])
+    card.place("label", [(400, 400, "start"), (640, 390, "middle"), (400, 500, "start")],
+               size=24, ink="primary")
+    assert card.texts[-1][0] == "label" and card.texts[-1][1][1] == pytest.approx(480.8, abs=1e-9)
+    assert card.collisions() == []
+
+    card.text("over", 410, 405, size=24)
+    card.text("edge", 1590, 50, size=24)
+    card.text("on the line", 590, 390, size=24)
+    assert card.collisions() == [
+        "'taken' overlaps 'over'",
+        "'edge' leaves the card",
+        "'on the line' covers a mark",
+    ]
+
+
 def test_unbiased_worst_of_k_has_the_true_chance_as_its_expectation() -> None:
     import pandas as pd
     import storyboard_numbers

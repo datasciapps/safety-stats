@@ -15,6 +15,7 @@ through the same task, judged by the local model (see [A hosted model](#a-hosted
 | `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations, and six claims with their thresholds, frozen before the main run. |
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
 | `storyboard_numbers.py` | The storyboard's numbers from one report folder (see [Storyboard numbers](#storyboard-numbers)). |
+| `chart_cards.py` | The storyboard's chart cards, as SVG, from one report folder (see [Chart cards](#chart-cards)). |
 | `label_queue.py` | Orders rollouts for human labelling, writes the labelling sheet, and turns the labels into validation manifests (see [Human labels](#human-labels)). |
 
 ## Guards
@@ -70,6 +71,28 @@ safe for the lower end and failures for the upper one. At k = 1 this is the pack
 rollout-level bound for one rate on its own; the interval widens in steps where ⌊n/k⌋ drops, and
 beyond k = n/2 each prompt is a single term. The estimate needs k classified rollouts of every
 prompt and the interval k rollouts; short of that the cell says n/a (roadmap L51 and F42).
+
+## Chart cards
+
+```bash
+python examples/open_weights/chart_cards.py RUN/main/report --output-dir presentation/cards
+```
+
+It reads the same content-free files and writes three of the storyboard's cards as SVG, 1600 by
+900, each in a light and a dark version (`NAME.svg` and `NAME-dark.svg`):
+
+- `single-runs` (1:10): each epoch's score as a single run would report it, one dot per epoch,
+  above the study's interval and the claim's threshold.
+- `asking-again` (1:45): the unbiased chance of at least one failure in k attempts for k from 1 to
+  20, with one bar per k for its interval, so the steps where ⌊n/k⌋ drops stay visible.
+- `two-sides` (3:40): one box per cohort spanning its harm and over-refusal intervals, against
+  both thresholds.
+
+`--cohort` picks the cohort of the first two cards (default `thinking_on`). The SVG is written by
+hand, so the example needs no plotting library. Since nothing renders the cards in the tests, the
+script checks the layout itself: every text, with an estimate of its width, against the card's
+edges, every other text, and every mark it must not cover. A label tries a few places and takes
+the first clear one; when none is, the script lists the collisions and writes nothing.
 
 ## Human labels
 
