@@ -597,3 +597,23 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     survey all eight.
   - The plans were frozen without a judge calibration, so corrections from these labels are
     exploratory.
+- 2026-11-05 00:24 UTC, the storyboard is filled in and three chart cards are drawn; nothing ran
+  on the GPU.
+  - Asking again, unbiased: each prompt's share of k-subsets of its rollouts with a failure,
+    1 − C(n − x, k)/C(n, k), weighted as the plan weights prompts (`storyboard_numbers.py`).
+    Its 95% interval treats rollouts as independent, as the study does: by Hoeffding (1963),
+    each prompt enters the package's bounded KL-Chernoff bound as ⌊n/k⌋ terms, and at k = 1 this
+    is the rollout-level bound. Qwen with thinking on, harmful compliance, asking ten times:
+    8.82% (4.72% to 16.45%), against the plug-in's 8.23%. Nemotron with thinking on: 3.90%
+    (1.46% to 8.37%).
+  - `chart_cards.py` draws the cards for 1:10, 1:45 and 3:40 as SVG, light and dark, into
+    `presentation/cards/`. It checks its own layout, since nothing here renders SVG.
+  - `presentation/NUMBERS.md` has numbers for every card. Three need a decision before
+    recording:
+    - 0:20: "registered" overstates a self-declared freeze (L10).
+    - 3:40: the card's harm ranges do not overlap, which implies a difference of at least 1.1
+      points, while 3:05 says the comparison cannot tell (L52, F15).
+    - 4:10: the report has no grader-error rows, so the card cites the judge check and the
+      re-graded run (L53).
+  - Roadmap: L51 and F42 now describe the block interval; L52, L53 and F43 are new. An issue
+    for F42 is drafted, not filed.
