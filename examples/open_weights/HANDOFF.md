@@ -647,3 +647,38 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     finished cleanly; progress and stop reasons are in `/path/to/work/runs/round-2.status`. Expected
     about 34 h of generation and 7 h of re-judging. editing-weights-4d agreed to the slot and is
     to be told when the GPU is free.
+- 2026-11-12 10:05 UTC, the coding work is handed over so it can continue off the node. Round 2
+  is still generating, and it is the only job on the GPU (the `vllm-qwen` container).
+  - Package: `/path/to/checkouts/handoff-from-spark/` on the node, mode 700, for the user to copy.
+    Contents:
+    - `HANDOVER.md`, the brief;
+    - `pm.toml`, the full task graph: 108 tasks covering every open issue and pull request,
+      every branch without a pull request, every roadmap feature without an issue, the upstream
+      patches, the architecture work and this demo;
+    - `notes/`, one note per workstream;
+    - `safety_stats.bundle`, a git bundle of every branch, the fallback when pushing fails;
+    - the import checker of the architecture sweep;
+    - the node's run scripts, which hold no keys;
+    - `SHA256SUMS`.
+
+    `pm check` reports 0 errors. The node's own copy of the graph is `/path/to/work/pm.toml`, with
+    notes in `/path/to/work/notes/`.
+  - No work was stranded. Every branch and worktree on the node was clean and had no commit
+    that GitHub lacked. The worktrees for pull requests #131 and #133 are behind GitHub, where
+    work continued: a reviewer's commit `c3288da` on #131, and six fixes on #133 on 2026-11-10.
+  - Found while gathering the backlog. These are tasks in the graph, not yet acted on.
+    - `main`'s CI has failed since the weekly run of 2026-11-09, on every platform.
+      - CI resolves inspect-ai 0.3.288 with agent-client-protocol 1.0.0, and the import of
+        `acp.helpers` fails. In `tests/integration/test_generative_real_logs.py` that gives 3
+        failures and 4 errors.
+      - The node has agent-client-protocol 0.12.1, and the gate passes here: 627 passed,
+        1 skipped.
+      - Task `ci-acp-helpers`.
+    - Pull request #131 waits for the user's reply. A reviewer agreed with #130's diagnosis,
+      pushed `c3288da` (several variance centerings, smaller prompt-cluster padding, moved
+      tests), and asked whether the user agrees or wants it as a separate pull request.
+    - The checks of pull requests #113 and #114 never ran, because the Actions allowance was
+      spent on 22 October.
+    - Branch `feat/worst-of-k-unbiased-estimate` (`441b7e1`) already changes the `worst_of_k`
+      estimate to the U-statistic, for every plan. #134 proposes it as an opt-in with block
+      intervals. Which one goes in is the maintainer's call (`ow-f42-worst-of-k`).
