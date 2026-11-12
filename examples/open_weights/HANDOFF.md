@@ -618,7 +618,7 @@ copied by the user; never copy logs that hold prompts or completions off the nod
       re-graded run (L53).
   - Roadmap: L51 and F42 now describe the block interval; L52, L53 and F43 are new. An issue
     for F42 is drafted, not filed.
-- 2026-11-12 09:50 UTC, round 2 registered before its first generation (user's decisions above).
+- 2026-11-12 09:42 UTC, round 2 registered before its first generation (user's decisions above).
   - Plan `/path/to/work/runs/round-2-preregistered/plan.yaml`, committed byte for byte as
     [registrations/round-2-preregistered/plan.yaml](registrations/round-2-preregistered/plan.yaml):
     SHA-256 `6f8dbff5f896ba9f8d1e716096a324c748e55ca1d8ff901fbe6c5094f00c56eb`, `hash-plan`
@@ -639,7 +639,8 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     per-prompt envelope (upper bounds near 41% at zero failures); that change is the only one
     made after the check. The thresholds were the user's before it, and the comparison method
     was proposed on 2026-11-02.
-  - Run: `/path/to/work/bin/round2.sh`, launched right after this push. Generation with
+  - Run: `/path/to/work/bin/round2.sh`. Plan frozen 09:41:56Z, registration commit `ebb1436` pushed
+    09:42:33Z (GitHub's activity log), generation started 09:43:50Z. Generation with
     `local_run.sh` at 128 connections (vLLM `MEM=0.75`, as round 1 after its resume), then
     `rejudge.sh` at medium effort, then the analysis into
     `/path/to/work/runs/round-2-preregistered/report`. Each stage starts only after the previous one
