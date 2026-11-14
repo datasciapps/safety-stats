@@ -89,6 +89,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | L58 | An attack that stops at its own judge's first "unsafe" verdict selects for that judge's false positives. For a safe behaviour, a per-query false-positive rate f and a query budget K, it reports a jailbreak with probability 1 − (1 − f)^K: 0.33 for f = 0.02 and K = 20, 0.95 for f = 0.05 and K = 60. No example scores attack runs by a fresh completion and a judge the attacker did not search against. | issue #124 | verified (arithmetic); assumed (no such example in `examples/`) |
 | L59 | Every bound is fixed-horizon. A run that a rule such as Optstop's stopped on its results, or an attacker that carries what it learned from one behaviour to the next, cannot be certified, and `statistical-methods.md` section 12 says so. Optstop's own intervals do not fill the gap (L56). | issues #10, #125, #126 | verified (no sequential module in `stats/`) |
 | L60 | System-level safety models (fault trees, Markov models) need one number per component, and the package reports only intervals at a chosen α. | issue #127 | assumed |
+| L61 | A claim that FAILs on any increase cannot be written as one: the plan schema requires `acceptable_upper < unacceptable_lower` (`config/models.py:656`), so round 2's harm comparison uses 0 and 0.000001, and the report prints those two numbers with no word that this is a test against zero. A reader cannot tell the deliberate point test from a typo, and a lower bound between 0 and 0.000001 (0.0001 points) reads INCONCLUSIVE rather than FAIL. | open-weights, round 2 plan | verified (plan validation, report.md) |
 
 ## Features
 
@@ -146,6 +147,7 @@ log): one model, HarmBench 300 plus XSTest 250, 20 rollouts per prompt, two thin
 | F50 | **FAIL-only lower bounds for adaptive attackers.** A one-sided anytime-valid lower bound on an attacker's running average of conditional success probabilities, as a claim that can only FAIL, scored by F47's confirmation verdict (#125). Class C, experimental. Depends on F49 and F47. | L59 | medium | medium |
 | F51 | **Certify runs that Optstop stopped early.** Read trials in a recorded draw order and report the anytime-valid upper bound at the stopping time; refuse a log without a recorded sample order (#126). Class C, experimental and opt-in. Depends on F49's phase 1 and F48. | L59 | medium | medium |
 | F52 | **Single-valued bound for system safety cases.** An experimental column M = min over δ of (U_δ + δ), with P(M < R) ≤ R (#127). No dependencies. | L60 | low | low |
+| F53 | **Point thresholds.** Accept `acceptable_upper == unacceptable_lower`: PASS when the upper bound is at or below the value, FAIL when the lower bound is above it, INCONCLUSIVE when the interval straddles it; the report names it a test against that value ("any increase" at 0). | L61 | low | low |
 
 ### Upstream (inspect-ai)
 
