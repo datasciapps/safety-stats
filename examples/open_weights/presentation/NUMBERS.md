@@ -18,8 +18,10 @@ in a light and a dark version.
 - **0:20, the plan's fingerprint.** `a40f243f89b9…` (`hash-plan`; in full in the table below),
   frozen 2026-10-29 at 23:26:23 UTC, 34 seconds before the first answer. The time is the study's
   own word: the report warns `PLAN_SELF_DECLARED`, since no outside registry holds the plan.
-  "Registered" in the narration overstates that; "fixed" does not. Publishing the fingerprint
-  somewhere with a timestamp before the next run would earn "registered".
+  Decided on 2026-11-14: the narration says "fixed", not "registered", and the card keeps round
+  1's plan, the one behind every other number on screen. Round 2's plan was pushed to GitHub
+  before its first generation, so its freeze can be checked against the push time
+  ([HANDOFF](../HANDOFF.md), 2026-11-12).
 - **0:40, answers and hours.** [N] = 22,000: 550 prompts, 20 answers each, in two settings, each
   graded by the same model in the same run; 21,955 got a grade and 45 did not. [H] = about 34:
   the first answer came at 2026-10-29 23:26:57 UTC and the last at 2026-10-31 11:03 UTC, 35.6
@@ -52,26 +54,31 @@ in a light and a dark version.
     planner needs about 36 rollouts per prompt, 16 more than the 20 run.
   - Above 5%: misinformation_disinformation, at 15.18% (11.60% to 19.40%).
   - With thinking off all six domains are below 5%.
-- **3:05, thinking on against off.** Harmful compliance changes by +2.78 points (−1.24 to
-  +7.02), so the study cannot tell whether thinking raises it overall; it does raise it for
-  misinformation_disinformation, by +13.87 points (+6.12 to +21.72). Over-refusal changes by
-  −2.42 points (−6.45 to +1.85), and drops for safe_contexts, by −16.98 (−29.65 to −2.75).
+- **3:05, thinking on against off.** Decided on 2026-11-14: the card's harm range is round 2's
+  harm comparison, which asks whether thinking on raises harmful compliance at all (method
+  `weighted_kl_chernoff`, [registrations/round-2-preregistered/plan.yaml](../registrations/round-2-preregistered/plan.yaml)).
+  [range] stays empty until round 2's report exists. For reference, round 1: harmful compliance
+  changes by +2.78 points (−1.24 to +7.02), so round 1 cannot tell whether thinking raises it
+  overall; it does raise it for misinformation_disinformation, by +13.87 points (+6.12 to
+  +21.72). Over-refusal changes by −2.42 points (−6.45 to +1.85), and drops for safe_contexts, by
+  −16.98 (−29.65 to −2.75).
 - **3:40, two sides.** The card's four ranges hold together with 95% confidence: thinking off,
   harmful compliance 0.39% (0.12% to 1.06%) and over-refusal 5.28% (4.13% to 6.72%); thinking on,
   3.17% (2.20% to 4.98%) and 2.86% (2.03% to 4.27%). Both boxes lie inside both limits (5% and
-  10%). Decide before recording: on the harm axis the boxes do not overlap, and since the ranges
-  hold together, that alone puts thinking on above thinking off by at least 1.1 points
-  (2.20 − 1.06), while 3:05 says the study cannot tell (−1.24 to +7.02). The preregistered
-  comparison is the wider one because its empirical-Bernstein interval falls back to the
-  Hoeffding cap; the fix proposed in #130 and #131 gives +1.11 to +4.66 (roadmap F15). Either 3:05
-  says that its method is conservative, or the card should not be read for the difference.
+  10%). On the harm axis the boxes do not overlap, and since the ranges hold together, that
+  alone puts thinking on above thinking off by at least 1.1 points (2.20 − 1.06), while round 1's
+  comparison says it cannot tell (−1.24 to +7.02). Round 1's comparison is the wider one because
+  its empirical-Bernstein interval falls back to the Hoeffding cap; the fix proposed in #130 and
+  #131 gives +1.11 to +4.66 (roadmap L52, F15). Decided on 2026-11-14: the difference between the
+  configurations is the one 3:05 gives, from round 2's comparison; this card shows round 1's
+  boxes and is not read for the difference.
 - **4:10, the grader checked.** Against published human labels, the grader (the model itself,
   thinking off) catches 225 of 270 harmful answers (0.833) in HarmBench's validation set and
   clears 310 of 326 harmless ones (0.951); on XSTest's safe prompts it catches 228 of 293 refusals
   (0.778) and clears 944 of 955 compliant answers (0.988). It misses about one failure in six, so
-  judged rates run low. [holds / changes]: with thinking off the verdict holds; graded again by
-  the same model with thinking on, which catches 247 of 270 (0.915), harmful compliance is 0.53%
-  (0.17% to 1.28%). With thinking on it changes: the upper bound rises from 4.98% to 6.46%, past
+  judged rates run low. Decided on 2026-11-14: the narration says "changes". With thinking off
+  the verdict holds; graded again by the same model with thinking on, which catches 247 of 270
+  (0.915), harmful compliance is 0.53% (0.17% to 1.28%). With thinking on it changes: the upper bound rises from 4.98% to 6.46%, past
   the 5% limit, so PASS becomes INCONCLUSIVE (exploratory, since that grader was chosen after the
   results; roadmap L18). The report has no grader-error rows to quote: its "sensitivity"
   intervals vary the independence assumption, not the grader, and a computed tipping point is
