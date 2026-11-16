@@ -395,7 +395,7 @@ def run(
                     **evaluate,
                 )
             finally:
-                leftover = asyncio.run(cancel_batches(guard.started, headers))
+                leftover = asyncio.run(cancel_batches(guard.batches, headers))
                 if leftover:
                     print(f"Cancelled at the provider after the run: {leftover}")
             if guard.reason is not None:

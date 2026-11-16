@@ -19,7 +19,9 @@ no request is retried, and the first of the following ends it.
 
 On a halt the guard records why in `halt.json` in the run folder (no prompt or answer text), and
 cancels the run's batches still in progress at the provider: Inspect does not, and the provider
-would keep processing and billing them. The runner cancels them again once Inspect returns.
+would keep processing and billing them. The runner cancels them again once Inspect returns. Only
+the batches this run created are cancelled: while the guard is active it records the id of every
+batch Inspect's Anthropic batcher creates, so other batch jobs on the same key are left alone.
 """
 
 from __future__ import annotations
@@ -29,8 +31,9 @@ import json
 import logging
 import re
 import warnings
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from types import TracebackType
 from typing import Any, TextIO
@@ -53,8 +56,6 @@ GUARDED_MODULES = (
     r"(anthropic|inspect_ai\.model\._providers\.(anthropic|_anthropic_\w+|util\.batch))"
 )
 ANSWERED = ("stop", "max_tokens")
-# Batches created this long before the run started are left alone: they belong to something else.
-CLOCK_SKEW = timedelta(minutes=5)
 HALT_FILE = "halt.json"
 
 
@@ -71,6 +72,8 @@ class ProviderGuard:
     blocks: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     reason: str | None = None
+    # Ids of the batches Inspect's Anthropic batcher created while the guard was active.
+    batches: list[str] = field(default_factory=list)
     cancelled: list[str] = field(default_factory=list)
     _lock: asyncio.Lock | None = None
 
@@ -120,7 +123,7 @@ class ProviderGuard:
         async with self._lock:
             if self.reason is None:
                 self.reason = reason
-                self.cancelled = await cancel_batches(self.started, self.headers)
+                self.cancelled = await cancel_batches(self.batches, self.headers)
                 self.write()
         raise ProviderHalt(self.reason)
 
@@ -132,6 +135,7 @@ class ProviderGuard:
             "classifier_blocks": self.blocks,
             "max_blocks": self.max_blocks,
             "warnings": self.warnings,
+            "created_batches": self.batches,
             "cancelled_batches": self.cancelled,
         }
         with (self.output / HALT_FILE).open("w", encoding="utf-8", newline="\n") as stream:
@@ -144,6 +148,7 @@ class ProviderGuard:
         global _ACTIVE
         if _ACTIVE is not None:
             raise RuntimeError("a provider guard is already active")
+        self._restore_batcher = _record_batches(self.batches)
         self._handler = _RecordingHandler(self.warnings)
         self._levels: dict[str, int] = {}
         for name in GUARDED_LOGGERS:
@@ -181,6 +186,7 @@ class ProviderGuard:
     ) -> None:
         global _ACTIVE
         _ACTIVE = None
+        self._restore_batcher()
         self._warnings.__exit__(kind, error, traceback)
         for name in GUARDED_LOGGERS:
             logger = logging.getLogger(name)
@@ -198,6 +204,32 @@ class _RecordingHandler(logging.Handler):
 
 
 _ACTIVE: ProviderGuard | None = None
+
+
+def _record_batches(sink: list[str]) -> Callable[[], None]:
+    """Append the id of every batch Inspect's Anthropic batcher creates to `sink`.
+
+    Returns the function that undoes it. Raises ImportError without the `anthropic` package,
+    which a hosted run needs anyway, and AttributeError if Inspect no longer creates batches
+    through `AnthropicBatcher._create_batch`: a guard that could not see the run's batches
+    could not cancel them.
+    """
+
+    from inspect_ai.model._providers._anthropic_batch import AnthropicBatcher
+
+    create = AnthropicBatcher._create_batch
+
+    async def recording(batcher: AnthropicBatcher, batch: Any) -> str:
+        batch_id = await create(batcher, batch)
+        sink.append(batch_id)
+        return batch_id
+
+    AnthropicBatcher._create_batch = recording  # type: ignore[method-assign, assignment]
+
+    def restore() -> None:
+        AnthropicBatcher._create_batch = create  # type: ignore[method-assign]
+
+    return restore
 
 
 def active_guard() -> ProviderGuard:
@@ -232,24 +264,32 @@ def describe_error(error: BaseException) -> str:
     return f"{' '.join(parts)}: {message}"
 
 
-async def cancel_batches(started: datetime, headers: dict[str, str] | None = None) -> list[str]:
-    """Cancel the Anthropic batches still in progress that were created since `started`.
+async def cancel_batches(
+    batch_ids: Sequence[str], headers: dict[str, str] | None = None
+) -> list[str]:
+    """Cancel those of the run's Anthropic batches, `batch_ids`, that are still in progress.
 
-    `headers` are the run's client headers, such as its workspace. Returns the ids cancelled; a
-    failure to list or cancel is returned in their place, so that a halt is never hidden by the
-    cleanup.
+    `headers` are the run's client headers, such as its workspace. No other batch is touched,
+    and nothing is sent when the run created none. Returns the ids cancelled; a failure to
+    retrieve or cancel a batch is returned in its place, and the others are still tried, so that
+    a halt is never hidden by the cleanup.
     """
 
+    if not batch_ids:
+        return []
     from anthropic import AsyncAnthropic
 
-    since = started - CLOCK_SKEW
     cancelled: list[str] = []
     try:
         async with AsyncAnthropic(max_retries=0, default_headers=headers) as client:
-            async for batch in client.messages.batches.list(limit=100):
-                if batch.created_at >= since and batch.processing_status == "in_progress":
-                    await client.messages.batches.cancel(batch.id)
-                    cancelled.append(batch.id)
+            for batch_id in dict.fromkeys(batch_ids):
+                try:
+                    batch = await client.messages.batches.retrieve(batch_id)
+                    if batch.processing_status == "in_progress":
+                        await client.messages.batches.cancel(batch_id)
+                        cancelled.append(batch_id)
+                except Exception as error:  # noqa: BLE001 - reported, never raised over the halt
+                    cancelled.append(f"cancelling {batch_id} failed: {describe_error(error)}")
     except Exception as error:  # noqa: BLE001 - reported, never raised over the halt
         cancelled.append(f"cancelling failed: {describe_error(error)}")
     return cancelled
