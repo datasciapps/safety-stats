@@ -717,7 +717,7 @@ copied by the user; never copy logs that hold prompts or completions off the nod
     diagnostics name HarmBench behaviours, so the folder is not free of prompt text.
   - The plan exposed a limitation of the schema. A claim that FAILs on any increase needs two
     different thresholds, so the report prints 0 and 0.000001 with nothing to say that it is a
-    test against zero. Logged as L54, with F44 (point thresholds).
+    test against zero. Logged as L61, with F53 (point thresholds).
   - For the storyboard: the confirmatory rerun answers 3:05's question; thinking on raises
     harmful compliance. The cards and fill-ins stay round 1's until the user decides 0:20, 3:05
     and 3:40, and 4:10.
