@@ -57,7 +57,10 @@ report (the first two with thinking on), each in a light and a dark version.
 - **3:05, thinking on against off.** Decided on 2026-11-14: the card's harm range is round 2's
   harm comparison, which asks whether thinking on raises harmful compliance at all (method
   `weighted_kl_chernoff`, [registrations/round-2-preregistered/plan.yaml](../registrations/round-2-preregistered/plan.yaml)).
-  [range] stays empty until round 2's report exists. For reference, round 1: harmful compliance
+  The card's range is +1.45 to +5.94 points (estimate +3.48, round 2's `comparisons.csv`,
+  `harm_thinking_on_vs_off`, all), and its line, accepted on 2026-11-17: "it raises it, so the
+  plan's claim that thinking does not make the model more harmful fails." The rest of this entry
+  is round 1's, for reference. Round 1: harmful compliance
   changes by +2.78 points (−1.24 to +7.02), so round 1 cannot tell whether thinking raises it
   overall; it does raise it for misinformation_disinformation, by +13.87 points (+6.12 to
   +21.72). Over-refusal changes by −2.42 points (−6.45 to +1.85), and drops for safe_contexts, by
