@@ -477,6 +477,14 @@ def test_chart_cards_come_from_the_report_alone(
     chart_cards.main(every)
     every_card = chart_cards.CARDS + chart_cards.REPORT_CARDS + chart_cards.STUDY_CARDS
     assert {path.name for path in cards.iterdir()} == names(every_card)
+    # The slides inline every card in both versions and load nothing from elsewhere.
+    import build_slides
+
+    deck = build_slides.build(cards, build_slides.PRESENTATION / "SCRIPT.md")
+    assert deck.count('<section class="slide"') == len(chart_cards.SHOTS)
+    assert deck.count('<svg class="light-card"') == deck.count('<svg class="dark-card"') == 11
+    assert "src=" not in deck and "http://www.w3.org/2000/svg" in deck
+    assert "https://" not in deck and "<link" not in deck
     assert set(chart_cards.SHOTS.values()) == set(every_card)
     with pytest.raises(SystemExit):
         chart_cards.arguments([report_dir, "--output-dir", "x", "--confirmatory", report_dir])
@@ -1362,3 +1370,28 @@ def test_a_hosted_run_checks_its_judge_before_any_request(
     monkeypatch.setattr(run_open_weights.urllib.request, "urlopen", serving("Qwen/Qwen3.8-27B"))
     run_open_weights.check_judge(judge, environ)
     assert requested[-1] == ("http://127.0.0.1:8000/v1/models", "Bearer local", 10)
+
+
+def test_the_video_follows_the_script_and_stays_out_of_the_repository(tmp_path: Path) -> None:
+    import build_video
+    import chart_cards
+
+    shots = build_video.read_shots(build_video.PRESENTATION / "SCRIPT.md")
+    assert [shot.card for shot in shots] == list(chart_cards.SHOTS.values())
+    assert shots[0].narration.startswith("This is how") and '"' not in shots[0].narration
+    end = shots[-1].start + 10
+    cues = build_video.cues(shots, end)
+    # The cues run from the first shot to the end without a gap, two or three lines each.
+    assert cues[0][0] == 0 and cues[-1][1] == pytest.approx(end, abs=1e-9)
+    for (_, stop, _), (start, _, _) in zip(cues, cues[1:], strict=False):
+        assert start == pytest.approx(stop, abs=1e-9)
+    assert all(1 <= text.count("\n") + 1 <= 3 for _, _, text in cues)
+    assert all(not text.endswith("answer.") or "\n" in text for _, _, text in cues)
+    assert build_video.srt([(0.0, 61.5, "a\nb")]) == "1\n00:00:00,000 --> 00:01:01,500\na\nb\n\n"
+
+    inside = build_video.arguments(["--output", str(build_video.REPOSITORY / "x.mp4")])
+    with pytest.raises(SystemExit, match="out of git"):
+        build_video.build(inside)
+    missing = build_video.arguments(["--output", str(tmp_path / "x.mp4"), "--cards", str(tmp_path)])
+    with pytest.raises(SystemExit, match="usual-result.svg: missing"):
+        build_video.build(missing)

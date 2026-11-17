@@ -16,6 +16,8 @@ through the same task, judged by the local model (see [A hosted model](#a-hosted
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
 | `storyboard_numbers.py` | The storyboard's numbers from one report folder (see [Storyboard numbers](#storyboard-numbers)). |
 | `chart_cards.py` | The storyboard's cards, as SVG, from the report folders (see [Chart cards](#chart-cards)). |
+| `build_video.py` | The screencast as a silent MP4 with subtitles, from the cards and the script (see [Screencast and slides](#screencast-and-slides)). |
+| `build_slides.py` | The slides as one self-contained HTML file, from the same sources. |
 | `label_queue.py` | Orders rollouts for human labelling, writes the labelling sheet, and turns the labels into validation manifests (see [Human labels](#human-labels)). |
 
 ## Guards
@@ -122,6 +124,27 @@ nothing renders the cards in the tests, the script checks the layout itself: eve
 estimate of its width, against the card's edges, every other text, and every mark it must not
 cover. A label tries a few places and takes the first clear one; when none is, the script lists
 the collisions and writes nothing.
+
+## Screencast and slides
+
+The screencast is the cards in the order of the shots, with the narration of
+[presentation/SCRIPT.md](presentation/SCRIPT.md) as subtitles; the voice-over is recorded over it.
+Once `presentation/cards/` holds every card:
+
+```bash
+python examples/open_weights/build_video.py --output OUT/screencast.mp4 [--theme dark]
+python examples/open_weights/build_slides.py
+```
+
+`build_video.py` renders each card with a headless Chromium (`--browser`, else one on the PATH or
+in Playwright's cache) and joins them with ffmpeg into a silent H.264 MP4, each card shown from
+its shot's time until the next (the last for `--last-seconds`, default 10), with the narration as
+a soft subtitle track and, beside the video, as an SRT file. The video stays out of git: the
+script refuses an output inside the repository.
+
+`build_slides.py` writes `presentation/slides.html`, one self-contained file: a slide per shot,
+each the shot's card in its light and dark version, with the narration as the speaker's note. The
+arrow keys move, N shows the notes, T switches the theme, F goes full screen.
 
 ## Human labels
 
