@@ -42,7 +42,8 @@ pytest
 - **Lint:** run `ruff check` only. Never run `ruff format` over the tree: it would rewrite
   hundreds of untouched lines and bury the real change in review.
 - **Optional extras:** `[openai]` and `[translation]` are only for the live examples. Nothing in
-  the test suite may need them.
+  the test suite may need them. The hosted run's offline tests need the `anthropic` SDK, so
+  `[dev]` includes it.
 - **`uv`:** works too (`uv venv`, then `uv pip install -e ".[dev]"`). Do not commit `uv.lock`;
   CI installs from `pyproject.toml`.
 

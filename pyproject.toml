@@ -48,6 +48,10 @@ translation = [
   "transformers>=4.44,<6",
 ]
 dev = [
+  # The open-weights example's hosted-run guard records batches through Inspect's Anthropic
+  # batcher, which imports this SDK; its offline tests run on every CI run, so that a newer
+  # Inspect that moves the batcher fails there. Inspect's provider needs 2.0 or later.
+  "anthropic>=2.0",
   "hypothesis>=6.100",
   "mypy>=1.10",
   "pandas-stubs>=2.0",
