@@ -167,10 +167,10 @@ at or below the first is a PASS, a lower bound at or above the second is a FAIL.
 - Every round-2 interval overlaps round 1's under the same grader: the rerun reproduces round 1.
 - The report still warns `PLAN_SELF_DECLARED`: the package cannot take the pushed commit as the
   registration (roadmap L10, F8). GitHub's activity log for the repository holds the push time.
-- For the decisions before recording (3:05 and 3:40): the confirmatory rerun answers 3:05's
-  question. Thinking on raises harmful compliance, by +1.45 to +5.94 points. The cards and the
-  fill-ins above are still round 1's, graded inside the run. Whether the screencast moves to
-  round 2 is the user's decision.
+- The screencast, as decided on 2026-11-14: the confirmatory rerun answers 3:05's question, and
+  3:05 quotes it. Thinking on raises harmful compliance, by +1.45 to +5.94 points. Every other
+  card and fill-in above stays round 1's, graded inside the run, 3:40 included, which is not read
+  for the difference between the configurations.
 
 ## The tables
 
