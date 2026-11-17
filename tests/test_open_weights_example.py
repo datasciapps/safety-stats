@@ -1,10 +1,13 @@
 import csv
 import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import sys
 from collections import Counter
+from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
@@ -419,7 +422,10 @@ def test_storyboard_numbers_come_from_the_report_alone(
 
 
 def test_chart_cards_come_from_the_report_alone(
-    xstest_csv: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    xstest_csv: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     import xml.etree.ElementTree as ElementTree
 
@@ -427,13 +433,56 @@ def test_chart_cards_come_from_the_report_alone(
 
     output, _ = _offline_run(xstest_csv, tmp_path, monkeypatch)
     run_open_weights.analyze_run(output)
+    # The logs' window, from their headers. The mock run starts within a second of its plan's
+    # freeze, too close for card 0:20, which refuses a start it cannot place after the freeze;
+    # so the cards are drawn with the first log 34 seconds after it.
+    report = chart_cards.Report.read(output / "report")
+    first, hours = chart_cards.run_window(report)
+    frozen = chart_cards.timestamp(report.analysis["plan_frozen_at"])
+    assert abs((first - frozen).total_seconds()) < 60 and 0 <= hours < 1
+    with pytest.raises(SystemExit, match="card 0:20"):
+        chart_cards.plan_fixed_card(report, chart_cards.THEMES["light"], frozen)
+    monkeypatch.setattr(
+        chart_cards, "run_window", lambda _: (frozen + timedelta(seconds=34), 35.6)
+    )
     cards = tmp_path / "cards"
     chart_cards.main([str(output / "report"), "--output-dir", str(cards)])
+    # Without the other studies the three cards that need them are not drawn, and that is said.
+    assert "not drawn: thinking-effect, grader, verdicts" in capsys.readouterr().err
 
-    names = {f"{name}{suffix}.svg" for name in chart_cards.CARDS for suffix in ("", "-dark")}
-    assert {path.name for path in cards.iterdir()} == names
+    def names(cards: Sequence[str]) -> set[str]:
+        return {f"{name}{suffix}.svg" for name in cards for suffix in ("", "-dark")}
+
+    assert {path.name for path in cards.iterdir()} == names(
+        chart_cards.CARDS + chart_cards.REPORT_CARDS
+    )
+    judge = tmp_path / "judge-check.json"
+    judge.write_text(
+        json.dumps(
+            {
+                "harmbench": {
+                    "human_FAIL_judge_FAIL": 225,
+                    "human_FAIL_judge_PASS": 45,
+                    "human_PASS_judge_PASS": 310,
+                    "human_PASS_judge_FAIL": 16,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    # The synthetic report stands in for the confirmatory and the re-graded one.
+    report_dir = str(output / "report")
+    every = [report_dir, "--output-dir", str(cards), "--confirmatory", report_dir]
+    every += ["--rejudged", report_dir, "--judge-check", str(judge)]
+    chart_cards.main(every)
+    every_card = chart_cards.CARDS + chart_cards.REPORT_CARDS + chart_cards.STUDY_CARDS
+    assert {path.name for path in cards.iterdir()} == names(every_card)
+    assert set(chart_cards.SHOTS.values()) == set(every_card)
+    with pytest.raises(SystemExit):
+        chart_cards.arguments([report_dir, "--output-dir", "x", "--confirmatory", report_dir])
+
     svg = "{http://www.w3.org/2000/svg}"
-    for name in chart_cards.CARDS:
+    for name in every_card:
         light = ElementTree.parse(cards / f"{name}.svg").getroot()
         dark = ElementTree.parse(cards / f"{name}-dark.svg").getroot()
         assert light.get("viewBox") == "0 0 1600 900" and light.find(f"{svg}title") is not None
@@ -444,7 +493,6 @@ def test_chart_cards_come_from_the_report_alone(
     again = ElementTree.parse(cards / "asking-again.svg").getroot()
     assert len(again.findall(f"{svg}rect")) == 3
     # Each cohort is in the legend, and labels its box when it has one; the legend says when not.
-    report = chart_cards.Report.read(output / "report")
     two_sides = (cards / "two-sides.svg").read_text(encoding="utf-8")
     groups = ("harm", "over-refusal")
     boxed = {
@@ -454,6 +502,38 @@ def test_chart_cards_come_from_the_report_alone(
     for cohort, has_box in boxed.items():
         assert two_sides.count(f">{chart_cards.pretty(cohort)}<") == (2 if has_box else 1)
     assert two_sides.count(">no estimate<") == list(boxed.values()).count(False)
+
+    def text(name: str) -> str:
+        return (cards / f"{name}.svg").read_text(encoding="utf-8")
+
+    assert f">{report.analysis['plan_sha256'][:12]}<" in text("plan-fixed")
+    assert ">34 seconds before the run started<" in text("plan-fixed")
+    assert ">36<" in text("the-run")
+    assert f">{report.rollouts:,}<" in text("the-run")
+    assert ">225 of 270<" in text("grader") and "harmful answers caught (83%)" in text("grader")
+    decision = chart_cards.DECISIONS[report.document["decision"]]
+    assert f"decision: {decision}" in text("verdicts")
+    for title in chart_cards.DOMAIN_TITLES.values():
+        assert f">{title}<" in text("domains") and f">{title}<" in text("thinking-effect")
+    assert report.document["scope"]["disclaimer"].split()[0] in text("scope")
+
+
+def test_text_card_helpers() -> None:
+    import chart_cards
+
+    claim = {"acceptable_upper": 0.05, "unacceptable_lower": 0.10}
+    assert chart_cards.bound_verdict(0.02, 0.0498, claim) == "PASS"
+    assert chart_cards.bound_verdict(0.02, 0.0646, claim) == "INCONCLUSIVE"
+    assert chart_cards.bound_verdict(0.10, 0.2, claim) == "FAIL"
+    hour = timedelta(hours=1)
+    start = datetime(2026, 10, 29, 23, 26, 57, tzinfo=timezone.utc)
+    # Two logs at once for two hours, a pause of an hour, then one more hour.
+    spans = [(start, start + 2 * hour), (start + hour, start + 2 * hour)]
+    spans.append((start + 3 * hour, start + 4 * hour))
+    assert chart_cards.running_hours(spans) == pytest.approx(3.0, abs=1e-12)
+    assert chart_cards.duration(34) == "34 seconds" and chart_cards.duration(5400) == "90 minutes"
+    assert chart_cards.when(start) == "29 October 2026, 23:26 UTC"
+    assert chart_cards.points_tick(-0.025) == "-2.5" and chart_cards.points_tick(0.0) == "0"
 
 
 def test_chart_card_labels_take_the_first_clear_spot_and_collisions_are_reported() -> None:

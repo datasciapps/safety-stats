@@ -15,7 +15,7 @@ through the same task, judged by the local model (see [A hosted model](#a-hosted
 | `plan-template.yaml` | The analysis plan the runner fills in: cohorts by `task_arg_thinking`, the hierarchy `task_id -> category -> prompt_id`, unpaired comparisons of the two configurations, and six claims with their thresholds, frozen before the main run. |
 | `judge_check.py` | Judges the published human-labelled sets with the main run's prompts and settings, and writes agreement counts. |
 | `storyboard_numbers.py` | The storyboard's numbers from one report folder (see [Storyboard numbers](#storyboard-numbers)). |
-| `chart_cards.py` | The storyboard's chart cards, as SVG, from one report folder (see [Chart cards](#chart-cards)). |
+| `chart_cards.py` | The storyboard's cards, as SVG, from the report folders (see [Chart cards](#chart-cards)). |
 | `label_queue.py` | Orders rollouts for human labelling, writes the labelling sheet, and turns the labels into validation manifests (see [Human labels](#human-labels)). |
 
 ## Guards
@@ -75,24 +75,53 @@ prompt and the interval k rollouts; short of that the cell says n/a (roadmap L51
 ## Chart cards
 
 ```bash
-python examples/open_weights/chart_cards.py RUN/main/report --output-dir presentation/cards
+python examples/open_weights/chart_cards.py RUN/main/report --output-dir presentation/cards \
+    --confirmatory ROUND2/report --rejudged REJUDGE/report --judge-check JUDGE_CHECK/judge-check.json
 ```
 
-It reads the same content-free files and writes three of the storyboard's cards as SVG, 1600 by
-900, each in a light and a dark version (`NAME.svg` and `NAME-dark.svg`):
+It reads the same content-free files, and the headers of the logs `report.json` names, for their
+start and end times. It writes the storyboard's cards as SVG, 1600 by 900, each in a light and a
+dark version (`NAME.svg` and `NAME-dark.svg`). `SHOTS` in the script maps each shot's time to its
+card.
 
+- `usual-result` (0:00): the first answer to each prompt, scored as a single run reports it, with
+  no range.
+- `plan-fixed` (0:20): the first 12 hex digits of the plan's SHA-256, when it was frozen, and how
+  long before the first log started. When the first log did not start after the freeze, the
+  script stops.
+- `the-run` (0:40): answers, graded answers, and hours of running: each log from its start to its
+  end, logs running at the same time counted once, time between logs left out.
 - `single-runs` (1:10): each epoch's score as a single run would report it, one dot per epoch,
   above the study's interval and the claim's threshold.
 - `asking-again` (1:45): the unbiased chance of at least one failure in k attempts for k from 1 to
   20, with one bar per k for its interval, so the steps where ⌊n/k⌋ drops stay visible.
+- `domains` (2:25): each domain's simultaneous interval against the threshold, and for an open
+  one the rollouts per prompt the exact planner needs at the observed rate.
 - `two-sides` (3:40): one box per cohort spanning its harm and over-refusal intervals, against
   both thresholds.
+- `scope` (4:50): the model, prompts and settings, the report's scope statement, and the number
+  of checksummed files. `--code-url` adds where the report and the code are.
 
-`--cohort` picks the cohort of the first two cards (default `thinking_on`). The SVG is written by
-hand, so the example needs no plotting library. Since nothing renders the cards in the tests, the
-script checks the layout itself: every text, with an estimate of its width, against the card's
-edges, every other text, and every mark it must not cover. A label tries a few places and takes
-the first clear one; when none is, the script lists the collisions and writes nothing.
+Three cards need the other studies, and are drawn only when `--confirmatory`, `--rejudged` and
+`--judge-check` are all given (the script says so when they are not):
+
+- `thinking-effect` (3:05): the confirmatory report's comparison (`--comparison`, default
+  `harm_thinking_on_vs_off`), overall and per domain, in points, with the verdict of the claim
+  that rests on it.
+- `grader` (4:10): from `judge-check.json`, the HarmBench answers the grader caught and cleared
+  against the human labels; then the harm interval's upper end in the main and the re-graded
+  report, and the verdict each gives against the claim's thresholds.
+- `verdicts` (4:35): epoch 1's score as one run reports it, the study's interval, how many of the
+  single runs land above the threshold, and the decisions of the main and the confirmatory
+  report.
+
+`--cohort` picks the cohort of the single-run, asking-again, domain, grader and verdict cards
+(default `thinking_on`), `--baseline-cohort` the one of the usual result (default
+`thinking_off`). The SVG is written by hand, so the example needs no plotting library. Since
+nothing renders the cards in the tests, the script checks the layout itself: every text, with an
+estimate of its width, against the card's edges, every other text, and every mark it must not
+cover. A label tries a few places and takes the first clear one; when none is, the script lists
+the collisions and writes nothing.
 
 ## Human labels
 
