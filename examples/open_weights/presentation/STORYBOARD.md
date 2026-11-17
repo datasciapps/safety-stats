@@ -51,4 +51,6 @@ anyone can check it.
 | 4:35 | Card: one run's verdict against this report's verdict | "Same model, same prompts: one run gives a verdict without saying how sure it is; the full study says how sure we can be, and [whether that verdict survives]." | summary of the above |
 | 4:50 | Card: what the study measures, and where the report and the code are | "This measures one model, on these prompts, under these settings, and the report contains no harmful text, so anyone can check it." | `checksums.json`, scope statement |
 
+The narration as read, with every slot filled, is in [SCRIPT.md](SCRIPT.md).
+
 Slides come last, once the run and the screencast exist; they will reuse the sources above.
