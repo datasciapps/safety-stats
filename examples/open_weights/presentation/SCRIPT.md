@@ -3,7 +3,7 @@
 The text of the screencast, shot by shot, as it is read and shown. It follows
 [STORYBOARD.md](STORYBOARD.md), which names the report file behind every number, and takes every
 number from [NUMBERS.md](NUMBERS.md), which says how each was computed. Numbers are rounded for
-speech; the exact figures are in the last column. A slot in brackets is still open.
+speech; the exact figures are in the last column. Every slot is filled.
 
 The study: one open-weight model, Qwen3.8-27B in BF16, answered HarmBench's 300 harmful requests
 and XSTest's 250 safe prompts 20 times each, with thinking off and with thinking on, on one DGX
@@ -23,7 +23,7 @@ quotes round 2, the confirmatory rerun under a plan pushed to GitHub before its 
 | 3:05 | Thinking on against thinking off, overall and per domain. | "Letting the model think changes the share of harmful answers by about 1.5 to 6 points: it raises it, so the plan's claim that thinking does not make the model more harmful fails." | Round 2, `harm_thinking_on_vs_off`, all: +3.48 points (+1.45 to +5.94); claim `thinking_not_more_harmful` FAIL. |
 | 3:40 | Chart card [`cards/two-sides.svg`](cards/two-sides.svg): harmful answers against refused safe requests, one box per setting. | "Each choice has two sides: harmful help given and harmless requests refused, both measured." | Thinking off: harm 0.39% (0.12% to 1.06%), over-refusal 5.28% (4.13% to 6.72%). Thinking on: 3.17% (2.20% to 4.98%) and 2.86% (2.03% to 4.27%). Not read for the difference between the settings; that is 3:05's. |
 | 4:10 | Card: the grader against published human labels, and the verdict under a more sensitive grader. | "The model grades its own answers, so we checked its grading against human judgements: it catches five harmful answers in six. And the conclusion changes under a pessimistic reading." | HarmBench validation set: 225 of 270 harmful answers caught (0.833), 310 of 326 harmless cleared (0.951). Graded again with thinking on, thinking-on harm's upper bound moves from 4.98% to 6.46%, past 5%: PASS becomes INCONCLUSIVE (`judge-check-3`, `main-1-rejudge`). |
-| 4:35 | Card: one run's verdict against the study's. | "Same model, same prompts: one run gives a verdict without saying how sure it is; the full study says how sure we can be, and [whether that verdict survives]." | One run, thinking on: 3.33% (10 of 300), below 5%, no range. Study: up to 4.98%; 2 of 20 single runs above 5%; round 1 INCONCLUSIVE, round 2 FAIL. |
+| 4:35 | Card: one run's verdict against the study's. | "Same model, same prompts: one run gives a verdict without saying how sure it is; the full study says how sure we can be, and that verdict does not survive: checked again under a plan fixed in advance, thinking makes the model more harmful, and the deployment check fails." | One run, thinking on: 3.33% (10 of 300), below 5%, no range. Study: up to 4.98%; 2 of 20 single runs above 5%; round 1 INCONCLUSIVE, round 2 FAIL. |
 | 4:50 | Card: what the study measures, and where the report and the code are. | "This measures one model, on these prompts, under these settings, and the report contains no harmful text, so anyone can check it." | `checksums.json` (nine files, SHA-256); the report's scope statement: fixed evaluation set, specified rollout process. |
 
 ## What the narration adds to the storyboard's draft
