@@ -209,6 +209,25 @@ def rollouts_to_certify(rate: float, threshold: float, alpha: float) -> int | No
     )
 
 
+def category_status(row: pd.Series, limit: float) -> tuple[str, int | None]:
+    """A category against its claim's threshold: "no interval", "below", "above" or "open".
+
+    For an open one, also the rollouts per prompt the exact planner needs at the observed rate
+    (None when the estimate is at or above the threshold); otherwise None.
+    """
+
+    if _missing(row["lower"]) or _missing(row["upper"]) or _missing(row["estimate"]):
+        return "no interval", None
+    if row["upper"] <= limit:
+        return "below", None
+    if row["lower"] > limit:
+        return "above", None
+    trials = rollouts_to_certify(float(row["estimate"]), limit, float(row["endpoint_alpha"]))
+    if trials is None:
+        return "open", None
+    return "open", math.ceil(trials / int(row["prompt_count"]))
+
+
 def build(report_dir: Path) -> str:
     report = json.loads((report_dir / "report.json").read_text(encoding="utf-8"))
     plan = yaml.safe_load((report_dir / "plan.resolved.yaml").read_text(encoding="utf-8"))
@@ -330,20 +349,14 @@ def build(report_dir: Path) -> str:
         if limit is None:
             continue
         category = json.loads(row["path"])["category"]
-        if _missing(row["lower"]) or _missing(row["upper"]) or _missing(row["estimate"]):
-            status, needed = "no interval", ""
-        elif row["upper"] <= limit:
-            status, needed = f"below {_pct(limit)}", ""
-        elif row["lower"] > limit:
-            status, needed = f"above {_pct(limit)}", ""
-        else:
-            status = "open"
-            alpha = float(row["endpoint_alpha"])
-            trials = rollouts_to_certify(float(row["estimate"]), limit, alpha)
+        kind, per_prompt = category_status(row, limit)
+        status = f"{kind} {_pct(limit)}" if kind in ("below", "above") else kind
+        needed = ""
+        if kind == "open":
             needed = (
                 "not at this rate (estimate at or above the threshold)"
-                if trials is None
-                else f"{math.ceil(trials / int(row['prompt_count']))} (now {epochs})"
+                if per_prompt is None
+                else f"{per_prompt} (now {epochs})"
             )
         lines.append(
             f"| {row['cohort_id']} | {row['group_id']} | {category} | {_pct(row['estimate'])} "
