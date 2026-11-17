@@ -877,8 +877,8 @@ def cancelled(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
     calls: list[Any] = []
 
-    async def cancel(started: Any, headers: dict[str, str] | None = None) -> list[str]:
-        calls.append((started, headers))
+    async def cancel(batch_ids: Any, headers: dict[str, str] | None = None) -> list[str]:
+        calls.append((list(batch_ids), headers))
         return ["msgbatch_test"]
 
     monkeypatch.setattr(provider_guard, "cancel_batches", cancel)
@@ -894,16 +894,17 @@ def test_guard_halts_once_records_why_and_cancels_the_runs_batches(
 
     import provider_guard
 
-    guard = provider_guard.ProviderGuard(tmp_path, max_blocks=0)
+    guard = provider_guard.ProviderGuard(tmp_path, max_blocks=0, batches=["msgbatch_ours"])
     with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
         asyncio.run(guard.check_output(_output("answer", "unknown")))
     with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
         asyncio.run(guard.before_request())
     with pytest.raises(provider_guard.ProviderHalt, match="stop reason unknown"):
         asyncio.run(guard.halt("a later problem"))
-    assert cancelled == [(guard.started, None)]
+    assert cancelled == [(["msgbatch_ours"], None)]
     halt = json.loads((tmp_path / "halt.json").read_text(encoding="utf-8"))
     assert halt["reason"].startswith("unexpected stop reason unknown")
+    assert halt["created_batches"] == ["msgbatch_ours"]
     assert halt["cancelled_batches"] == ["msgbatch_test"]
 
 
@@ -942,6 +943,7 @@ def test_guard_halts_on_a_provider_warning_logged_or_raised(
     import logging
     import warnings
 
+    pytest.importorskip("anthropic")
     import provider_guard
 
     with provider_guard.ProviderGuard(tmp_path, max_blocks=0) as guard:
@@ -969,37 +971,53 @@ def test_guard_halts_on_a_provider_warning_logged_or_raised(
         provider_guard.active_guard()
 
 
+def test_guard_records_the_batches_inspect_creates_while_it_is_active(tmp_path: Path) -> None:
+    pytest.importorskip("anthropic")
+    import asyncio
+    from types import SimpleNamespace
+
+    import provider_guard
+    from inspect_ai.model._providers._anthropic_batch import AnthropicBatcher
+
+    created = iter(["msgbatch_1", "msgbatch_2", "msgbatch_after"])
+
+    class Batches:
+        async def create(self, requests: Any, extra_headers: Any) -> Any:
+            return SimpleNamespace(id=next(created))
+
+    batcher = object.__new__(AnthropicBatcher)
+    batcher._client = SimpleNamespace(messages=SimpleNamespace(batches=Batches()))  # type: ignore[assignment]
+    original = AnthropicBatcher._create_batch
+    with provider_guard.ProviderGuard(tmp_path, max_blocks=0) as guard:
+        assert asyncio.run(batcher._create_batch([])) == "msgbatch_1"
+        assert asyncio.run(batcher._create_batch([])) == "msgbatch_2"
+    assert guard.batches == ["msgbatch_1", "msgbatch_2"]
+    assert AnthropicBatcher._create_batch is original
+    assert asyncio.run(batcher._create_batch([])) == "msgbatch_after"
+    assert guard.batches == ["msgbatch_1", "msgbatch_2"]
+
+
 def test_cancelling_touches_only_this_runs_batches_in_progress(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import asyncio
-    from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace
 
     import provider_guard
 
-    started = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
-    batches = [
-        SimpleNamespace(id="ours", created_at=started, processing_status="in_progress"),
-        SimpleNamespace(id="done", created_at=started, processing_status="ended"),
-        SimpleNamespace(
-            id="older", created_at=started - timedelta(hours=1), processing_status="in_progress"
-        ),
-    ]
+    # "theirs" is another job's batch on the same key, created at the same time as the run's.
+    status = {"ours": "in_progress", "done": "ended", "theirs": "in_progress"}
     cancelled: list[str] = []
+    clients: list[Any] = []
 
     class Batches:
         def __init__(self, fail: bool) -> None:
             self.fail = fail
 
-        async def _all(self) -> Any:
-            for batch in batches:
-                yield batch
-
-        def list(self, limit: int) -> Any:
-            if self.fail:
+        async def retrieve(self, batch_id: str) -> Any:
+            if self.fail and batch_id == "ours":
                 raise ConnectionError("no route")
-            return self._all()
+            return SimpleNamespace(id=batch_id, processing_status=status[batch_id])
 
         async def cancel(self, batch_id: str) -> None:
             cancelled.append(batch_id)
@@ -1009,6 +1027,7 @@ def test_cancelling_touches_only_this_runs_batches_in_progress(
             def __init__(self, max_retries: int, default_headers: Any) -> None:
                 assert (max_retries, default_headers) == (0, workspace)
                 self.messages = SimpleNamespace(batches=Batches(fail))
+                clients.append(self)
 
             async def __aenter__(self) -> Any:
                 return self
@@ -1018,15 +1037,23 @@ def test_cancelling_touches_only_this_runs_batches_in_progress(
 
         return Client
 
-    workspace = {"anthropic-workspace-id": "wrkspc_test"}
+    workspace: dict[str, str] | None = {"anthropic-workspace-id": "wrkspc_test"}
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(False)))
-    assert asyncio.run(provider_guard.cancel_batches(started, workspace)) == ["ours"]
-    assert cancelled == ["ours"]
-    workspace = None
-    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(True)))
-    assert asyncio.run(provider_guard.cancel_batches(started)) == [
-        "cancelling failed: ConnectionError: no route"
+    assert asyncio.run(provider_guard.cancel_batches(["ours", "done", "ours"], workspace)) == [
+        "ours"
     ]
+    assert cancelled == ["ours"]
+    assert asyncio.run(provider_guard.cancel_batches([], workspace)) == []
+    assert len(clients) == 1
+    workspace = None
+    cancelled.clear()
+    status["done"] = "in_progress"
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=client(True)))
+    assert asyncio.run(provider_guard.cancel_batches(["ours", "done"])) == [
+        "cancelling ours failed: ConnectionError: no route",
+        "done",
+    ]
+    assert cancelled == ["done"]
 
 
 def test_runner_takes_a_hosted_model_with_a_local_judge_and_a_key_from_a_file(

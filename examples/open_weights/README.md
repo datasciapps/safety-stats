@@ -209,5 +209,8 @@ Inspect returns. What the guard cannot do:
 - Requests already sent when it halts are processed and billed: up to `--max-connections` of
   them. With batches a decline is seen only when its batch ends, after the rest of that batch was
   processed.
-- Cancelling covers every batch in progress in the key's workspace created from five minutes
-  before the run started. Do not run other batch jobs with the same key at the same time.
+- Cancelling covers only the batches the run created: the guard records the id of each batch
+  Inspect's batcher creates, and `halt.json` lists them. A batch whose creation the API accepted
+  but whose response never arrived (a timeout or a dropped connection) has no id the run knows,
+  so it is not cancelled; such a creation error halts the run, and the batch shows in the
+  Console.
