@@ -193,6 +193,150 @@ theorem cvar_mono {w x y : ι → ℝ} {β : ℝ} (hw : ∀ i, 0 ≤ w i) (hsum 
     have := mul_le_mul_of_nonneg_left hle hc
     linarith
 
+/-! ## CVaR at a quantile
+
+`cvar` is an infimum over every real `t`. It is attained at a weighted `β`-quantile of the
+values, which is one of the values, and its value there is the greedy tail average that
+`weighted_cvar` computes: the items above the quantile in full, and the quantile itself for
+the rest of the `1 - β` of the weight. -/
+
+/-- The weight of the items whose value is strictly above `t`. -/
+def weightAbove (w x : ι → ℝ) (t : ℝ) : ℝ :=
+  ∑ i, if t < x i then w i else 0
+
+/-- The weight of the items whose value is at least `t`. -/
+def weightAtLeast (w x : ι → ℝ) (t : ℝ) : ℝ :=
+  ∑ i, if t ≤ x i then w i else 0
+
+/-- `t` is a weighted `β`-quantile of the values: at most `1 - β` of the weight lies strictly
+above it, and at least `1 - β` at or above it. `weighted_cvar` stops at such a value. -/
+def IsQuantile (w x : ι → ℝ) (β t : ℝ) : Prop :=
+  weightAbove w x t ≤ 1 - β ∧ 1 - β ≤ weightAtLeast w x t
+
+/-- The objective is smallest at a quantile. -/
+theorem cvarObjective_le_of_isQuantile {w x : ι → ℝ} {β t : ℝ} (hw : ∀ i, 0 ≤ w i)
+    (hβ1 : β < 1) (hq : IsQuantile w x β t) (s : ℝ) :
+    cvarObjective w x β t ≤ cvarObjective w x β s := by
+  have hpos : 0 < 1 - β := by linarith
+  have hc : 0 ≤ 1 / (1 - β) := (one_div_pos.mpr hpos).le
+  have hcancel : ∀ d : ℝ, 1 / (1 - β) * (d * (1 - β)) = d := fun d => by field_simp
+  unfold cvarObjective
+  rcases le_total t s with hts | hst
+  · -- Above the quantile, the excess falls by at most `s - t` on the weight above `t`.
+    have hpoint : ∀ i, w i * max (x i - t) 0 - w i * max (x i - s) 0 ≤
+        (s - t) * (if t < x i then w i else 0) := by
+      intro i
+      by_cases h : t < x i
+      · rw [ite_eq_left h, max_eq_left (by linarith)]
+        nlinarith [mul_le_mul_of_nonneg_left (le_max_left (x i - s) 0) (hw i)]
+      · rw [ite_eq_right h, max_eq_right (by linarith), mul_zero, mul_zero, zero_sub,
+          neg_nonpos]
+        exact mul_nonneg (hw i) (le_max_right _ _)
+    have hsum : ∑ i, w i * max (x i - t) 0 - ∑ i, w i * max (x i - s) 0 ≤ (s - t) * (1 - β) := by
+      rw [← Finset.sum_sub_distrib]
+      calc _ ≤ ∑ i, (s - t) * (if t < x i then w i else 0) := Finset.sum_le_sum fun i _ => hpoint i
+        _ = (s - t) * weightAbove w x t := by rw [weightAbove, Finset.mul_sum]
+        _ ≤ (s - t) * (1 - β) := mul_le_mul_of_nonneg_left hq.1 (by linarith)
+    have := mul_le_mul_of_nonneg_left hsum hc
+    rw [hcancel, mul_sub] at this
+    linarith
+  · -- Below the quantile, the excess grows by at least `t - s` on the weight at or above `t`.
+    have hpoint : ∀ i, (t - s) * (if t ≤ x i then w i else 0) ≤
+        w i * max (x i - s) 0 - w i * max (x i - t) 0 := by
+      intro i
+      by_cases h : t ≤ x i
+      · rw [ite_eq_left h, max_eq_left (by linarith), max_eq_left (by linarith)]
+        nlinarith
+      · rw [ite_eq_right h, mul_zero, sub_nonneg]
+        exact mul_le_mul_of_nonneg_left (max_le_max (by linarith) le_rfl) (hw i)
+    have hsum : (t - s) * (1 - β) ≤ ∑ i, w i * max (x i - s) 0 - ∑ i, w i * max (x i - t) 0 := by
+      rw [← Finset.sum_sub_distrib]
+      calc (t - s) * (1 - β) ≤ (t - s) * weightAtLeast w x t :=
+            mul_le_mul_of_nonneg_left hq.2 (by linarith)
+        _ = ∑ i, (t - s) * (if t ≤ x i then w i else 0) := by rw [weightAtLeast, Finset.mul_sum]
+        _ ≤ _ := Finset.sum_le_sum fun i _ => hpoint i
+    have := mul_le_mul_of_nonneg_left hsum hc
+    rw [hcancel, mul_sub] at this
+    linarith
+
+/-- CVaR is the objective at any quantile. -/
+theorem cvar_eq_of_isQuantile {w x : ι → ℝ} {β t : ℝ} (hw : ∀ i, 0 ≤ w i) (hβ1 : β < 1)
+    (hq : IsQuantile w x β t) : cvar w x β = cvarObjective w x β t := by
+  have hmin := cvarObjective_le_of_isQuantile hw hβ1 hq
+  exact le_antisymm (ciInf_le ⟨cvarObjective w x β t, by rintro _ ⟨s, rfl⟩; exact hmin s⟩ t)
+    (le_ciInf hmin)
+
+/-- One of the values is a quantile. -/
+theorem exists_isQuantile [Nonempty ι] {w x : ι → ℝ} {β : ℝ}
+    (hsum : ∑ i, w i = 1) (hβ0 : 0 ≤ β) (hβ1 : β < 1) : ∃ j, IsQuantile w x β (x j) := by
+  classical
+  -- The largest value with at least `1 - β` of the weight at or above it.
+  set S := univ.filter fun j => 1 - β ≤ weightAtLeast w x (x j) with hS
+  have hSne : S.Nonempty := by
+    obtain ⟨j, -, hj⟩ := Finset.exists_min_image univ x univ_nonempty
+    refine ⟨j, Finset.mem_filter.mpr ⟨mem_univ j, ?_⟩⟩
+    have : weightAtLeast w x (x j) = 1 := by
+      rw [weightAtLeast, ← hsum]
+      exact Finset.sum_congr rfl fun i _ => ite_eq_left (hj i (mem_univ i))
+    linarith
+  obtain ⟨j, hjS, hjmax⟩ := Finset.exists_max_image S x hSne
+  refine ⟨j, ?_, (Finset.mem_filter.mp hjS).2⟩
+  by_contra hle
+  have hgt : 1 - β < weightAbove w x (x j) := lt_of_not_ge hle
+  set U := univ.filter fun i => x j < x i with hU
+  rcases U.eq_empty_or_nonempty with hUe | hUne
+  · have : weightAbove w x (x j) = 0 := by
+      refine Finset.sum_eq_zero fun i _ => ite_eq_right fun h => ?_
+      have : i ∈ U := Finset.mem_filter.mpr ⟨mem_univ i, h⟩
+      simp [hUe] at this
+    linarith
+  · -- The smallest value above `x j` would have more than `1 - β` at or above it.
+    obtain ⟨k, hkU, hkmin⟩ := Finset.exists_min_image U x hUne
+    have hjk : x j < x k := (Finset.mem_filter.mp hkU).2
+    have hsame : weightAtLeast w x (x k) = weightAbove w x (x j) := by
+      refine Finset.sum_congr rfl fun i _ => ?_
+      by_cases h : x j < x i
+      · rw [ite_eq_left (hkmin i (Finset.mem_filter.mpr ⟨mem_univ i, h⟩)), ite_eq_left h]
+      · rw [ite_eq_right h, ite_eq_right fun h' => h (hjk.trans_le h')]
+    have hkS : k ∈ S := Finset.mem_filter.mpr ⟨mem_univ k, by linarith⟩
+    linarith [hjmax k hkS]
+
+/-- CVaR is the smallest value of the objective at the values themselves, which is how
+`test_weighted_cvar_equals_its_rockafellar_uryasev_form` computes the form it compares
+`weighted_cvar` with. Python counterpart: that test. -/
+theorem cvar_eq_inf'_values [Nonempty ι] {w x : ι → ℝ} {β : ℝ} (hw : ∀ i, 0 ≤ w i)
+    (hsum : ∑ i, w i = 1) (hβ0 : 0 ≤ β) (hβ1 : β < 1) :
+    cvar w x β = univ.inf' univ_nonempty fun j => cvarObjective w x β (x j) := by
+  obtain ⟨j, hq⟩ := exists_isQuantile (x := x) hsum hβ0 hβ1
+  rw [cvar_eq_of_isQuantile hw hβ1 hq]
+  exact le_antisymm
+    (Finset.le_inf' _ _ fun k _ => cvarObjective_le_of_isQuantile hw hβ1 hq (x k))
+    (Finset.inf'_le _ (mem_univ j))
+
+/-- At a quantile `t` the objective is the greedy tail average of `weighted_cvar`: the items
+above `t` in full, and `t` for the rest of the `1 - β` of the weight. Python counterpart:
+`test_weighted_cvar_equals_its_rockafellar_uryasev_form`. -/
+theorem cvarObjective_eq_tailAverage {w x : ι → ℝ} {β : ℝ} (hβ1 : β < 1) (t : ℝ) :
+    cvarObjective w x β t =
+      ((∑ i, if t < x i then w i * x i else 0) + (1 - β - weightAbove w x t) * t) / (1 - β) := by
+  have hpos : 0 < 1 - β := by linarith
+  have hpoint : ∀ i, w i * max (x i - t) 0 =
+      (if t < x i then w i * x i else 0) - t * (if t < x i then w i else 0) := by
+    intro i
+    by_cases h : t < x i
+    · rw [ite_eq_left h, ite_eq_left h, max_eq_left (by linarith)]
+      ring
+    · rw [ite_eq_right h, ite_eq_right h, max_eq_right (by linarith)]
+      ring
+  have hexcess : ∑ i, w i * max (x i - t) 0 =
+      (∑ i, if t < x i then w i * x i else 0) - t * weightAbove w x t := by
+    rw [Finset.sum_congr rfl fun i _ => hpoint i, Finset.sum_sub_distrib, weightAbove,
+      Finset.mul_sum]
+  unfold cvarObjective
+  rw [hexcess]
+  field_simp
+  ring
+
 /-! ## Top-`k` mean -/
 
 /-- `top_k_mean` in `stats/risk.py`: the unweighted mean of the `k` largest values, which is the

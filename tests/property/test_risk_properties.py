@@ -267,7 +267,8 @@ def _rockafellar_uryasev(values: list[float], weights: list[float], beta: float)
     """CVaR as the minimum over t of t + E[(X - t)+] / (1 - beta).
 
     The objective is convex and piecewise linear in t with kinks at the values, so its
-    minimum over the real line is attained at one of them.
+    minimum over the real line is attained at one of them: ``cvar_eq_inf'_values`` in
+    ``formal/SafetyStatsFormal/RiskMeasures.lean``.
     """
 
     def objective(t: float) -> float:
