@@ -46,7 +46,8 @@ def test_sidak_level_is_exact_and_at_least_the_bonferroni_level(alpha: float, co
 
     assert family_error == pytest.approx(alpha, rel=1e-9, abs=0)
     assert level >= alpha / count * (1 - ROUNDING)
-    assert level <= alpha
+    # Equal to alpha for one member, which expm1 and log1p reproduce only to rounding.
+    assert level <= alpha * (1 + ROUNDING)
 
 
 @st.composite
