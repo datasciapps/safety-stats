@@ -228,6 +228,29 @@ def test_fixed_size_rejects_a_sample_that_misses_its_plan() -> None:
         FixedSizeDesign(strata, _frame(size), np.array([size + 1]), mask)
 
 
+def test_fixed_size_rejects_a_stratum_with_target_weight_and_no_draws() -> None:
+    """Left out, the stratum's share of the target went unbounded: 0.2254 for a mean that can
+    reach 0.5 (#13)."""
+    design = FixedSizeDesign(
+        np.array([0] * 5 + [1] * 5),
+        np.full(10, 0.1),
+        np.array([5, 0]),
+        np.array([True] * 5 + [False] * 5),
+    )
+    zero = np.zeros(10)
+    with pytest.raises(ValueError, match=r"strata \[1\] carry target weight but drew no"):
+        fixed_size_mean_bounds(design, zero, zero, alpha_lower=0.05, alpha_upper=0.05)
+    # A stratum outside the target may go undrawn.
+    outside = FixedSizeDesign(
+        np.array([0] * 5 + [1] * 5),
+        np.array([0.2] * 5 + [0.0] * 5),
+        np.array([5, 0]),
+        np.array([True] * 5 + [False] * 5),
+    )
+    bounds = fixed_size_mean_bounds(outside, zero, zero, alpha_lower=0.05, alpha_upper=0.05)
+    assert bounds.lower == 0.0
+
+
 def test_fixed_size_handles_a_target_confined_to_part_of_the_frame() -> None:
     """A hierarchy node consumes stratum draws it does not use; K reflects that."""
     rng = np.random.default_rng(31)

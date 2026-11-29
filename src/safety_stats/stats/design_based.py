@@ -233,6 +233,8 @@ def fixed_size_mean_bounds(
     stratum. Each drawn item therefore carries the deterministic coefficient
     ``N_h A_h / n_h``, and those coefficients sum to ``K = sum_h N_h A_h`` regardless of
     which items were drawn. Normalising by ``K`` gives an ordinary bounded weighted mean.
+    Every stratum with target weight must draw at least one item; one that draws none raises
+    ``ValueError``, since nothing estimates its share of the target.
 
     Validity rests on Hoeffding's reduction (1963, Theorem 4): a convex function of a
     without-replacement sum is dominated in expectation by the same function of a
@@ -273,6 +275,14 @@ def fixed_size_mean_bounds(
     sizes = np.bincount(strata, minlength=len(draws))
     peak = np.zeros(len(draws), dtype=float)
     np.maximum.at(peak, strata, weights)
+    # A stratum with target weight and no draw has no estimate of its share of the target.
+    # Left out, the bound covered only the drawn strata's share (#13).
+    undrawn = np.flatnonzero((peak > 0) & (draws == 0))
+    if len(undrawn):
+        raise ValueError(
+            f"strata {undrawn.tolist()} carry target weight but drew no frame item, so their "
+            "share of the target cannot be estimated"
+        )
 
     coefficients: list[float] = []
     values_lower: list[float] = []

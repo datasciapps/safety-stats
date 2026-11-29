@@ -528,6 +528,28 @@ def test_fixed_size_run_that_misses_its_plan_is_rejected(
     assert report.integrity.status == "invalid"
 
 
+def test_fixed_size_run_with_an_undrawn_stratum_has_no_certifying_interval(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A stratum that realized no draw is not dropped from the bound (#13)."""
+    plan_path, evals, samples = _write_frame(tmp_path, fixed_size=True)
+    frame = pd.read_csv(tmp_path / "design.csv")
+    beta = set(frame.loc[frame["sampling_stratum"] == "beta", "prompt_id"].astype(str))
+    _patch(monkeypatch, evals, samples.loc[~samples["id"].astype(str).isin(beta)])
+
+    report = analyze(plan=plan_path, logs="ignored")
+
+    codes = {item.code for item in report.integrity.diagnostics}
+    assert {"SAMPLE_DRAWS_MISMATCH", "DIRECT_MEAN_INTERVAL_INVALID"} <= codes
+    stratified = [
+        interval
+        for row in report.group_risks
+        for interval in row.intervals
+        if interval.interval_id.startswith("stratified_without_replacement")
+    ]
+    assert stratified == []
+
+
 def test_fixed_size_requires_a_constant_probability_within_each_stratum(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

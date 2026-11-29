@@ -16,6 +16,16 @@ described in their pull requests.
   by the family's `alpha` per direction, for group rows and comparisons alike, and unchanged in
   two-sided mode.
 
+- **A fixed-size stratum without draws no longer drops out of the bound (#13).**
+  `stats.design_based.fixed_size_mean_bounds` left out a stratum that carries target weight
+  but drew no frame item, so the bound covered only the drawn strata's share of the target: an
+  upper bound of 0.2254 for a mean that the undrawn half of the frame alone could take to 0.5.
+  It now raises `ValueError`. In an analysis this happens only when a stratum realizes none of
+  its planned draws, which already reports `SAMPLE_DRAWS_MISMATCH`. The stratified interval
+  was still labelled `certifying` there. It is now absent, with a
+  `DIRECT_MEAN_INTERVAL_INVALID` error, or `HIERARCHY_MEAN_INTERVAL_INVALID` for a hierarchy
+  node.
+
 ## 0.16.0 - 2026-11-23
 
 ### Fixed
