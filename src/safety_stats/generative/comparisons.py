@@ -105,7 +105,12 @@ def _arm_estimate(
         for unit_id in unit_ids
     ]
     lower, upper, method, equal = _bounds(
-        arm, normalized, alpha_lower=alpha_lower, alpha_upper=alpha_upper, one_sided=one_sided
+        arm,
+        normalized,
+        alpha_lower=alpha_lower,
+        alpha_upper=alpha_upper,
+        one_sided=one_sided,
+        binomial=design.method == "direct",
     )
     return NodeEstimate(
         node_id=node_id,
@@ -250,9 +255,11 @@ def compare_cohorts(
     if trials == {1}:
         estimate = float(np.dot(normalized, np.array(differences_low)))
 
-    if equal and trials == {1}:
+    if equal and trials == {1} and design.method == "direct":
         # Discordant units under the completion that maximises, then minimises, the
-        # difference. Each cell count is marginally binomial; a union bound combines them.
+        # difference. Each cell count is marginally binomial under direct sampling, where the
+        # draws are identically distributed, but not across strata of their own rates (#15).
+        # A union bound combines them.
         high = np.array(differences_high)
         low = np.array(differences_low)
         candidate_only_high = int(np.sum(high > 0))
@@ -306,6 +313,7 @@ def compare_cohorts(
         alpha_lower=side_alpha,
         alpha_upper=side_alpha,
         one_sided=False,
+        binomial=design.method == "direct",
     )
     return ComparisonResult(
         node_id=target,

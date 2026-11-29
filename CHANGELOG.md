@@ -34,6 +34,16 @@ described in their pull requests.
   intervals are now clipped to [0, 1]. `DesignBasedBounds.estimate_clipped` says when that
   changed one, and so does an assumption of the interval. The bounds are unchanged.
 
+- **Generative bounds under `proportional_stratified` no longer use Clopper–Pearson (#15).**
+  With equal coefficients and one rollout per rewrite, the generative pipeline bounded the
+  pooled count exactly, under any sampling method. Under `proportional_stratified`, the seeds
+  have rates of their own, so the count is a sum of binomials, and Clopper–Pearson could miss
+  more often than its level: 0.0505 at 0.05 for two seeds of one draw each. Nodes, slices,
+  reweightings and paired comparisons under that design now use the weighted KL/Chernoff
+  engine, `weighted_kl_chernoff` or `paired_weighted_kl_chernoff`, which holds for any
+  independent draws. Their bounds can widen slightly. With no failure they are the same.
+  `direct` sampling is unchanged.
+
 ## 0.16.0 - 2026-11-23
 
 ### Fixed

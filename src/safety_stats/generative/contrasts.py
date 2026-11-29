@@ -257,7 +257,7 @@ def _arm(
             equal = np.full(len(arm_outcomes), 1.0 / len(arm_outcomes))
             lower, upper, method, _ = _bounds(
                 arm_outcomes, equal, alpha_lower=alpha_lower, alpha_upper=alpha_upper,
-                one_sided=one_sided,
+                one_sided=one_sided, binomial=True,
             )
             estimate = _point_estimate(arm_outcomes, equal)
             maximum = 1.0

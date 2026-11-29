@@ -157,11 +157,13 @@ Holding the outcomes fixed and varying only the design:
 | design | draws per stratum | coefficient ratio | kernel | root bound |
 |---|---|---:|---|---:|
 | direct | — | 1.000 | exact | 0.00249 |
-| stratified, no floor | 144 / 160 | 1.000 | exact | 0.00249 |
+| stratified, no floor | 144 / 160 | 1.000 | weighted | 0.00249 |
 | stratified, floor 40 | 145–157 | 1.033 | weighted | 0.00254 |
 
 Proportional allocation here is **exactly free** — the weights divide 1,200, so the
-coefficients stay equal and the sharp Clopper–Pearson kernel is retained. The entire 2.0%
+coefficients stay equal. The seeds have failure rates of their own, so the pooled count is not
+binomial and the weighted KL/Chernoff kernel bounds it, which with no failure gives the
+Clopper–Pearson bound exactly. The entire 2.0%
 penalty comes from the floor pushing allocation away from proportional. That is a
 deliberate purchase: 2% of bound width for a guarantee that no seed goes unsampled.
 

@@ -250,14 +250,24 @@ def _bounds(
     alpha_lower: float,
     alpha_upper: float,
     one_sided: bool,
+    binomial: bool,
 ) -> tuple[float, float, str, bool]:
+    """Bound the weighted mean of ``outcomes``, exactly where their pooled count is binomial.
+
+    ``binomial`` says that the draws are identically distributed, as under ``direct``
+    sampling. Under ``proportional_stratified`` the strata are seeds with their own rates, so
+    the pooled count is a sum of binomials, and Clopper-Pearson can miss more often than its
+    level: 0.0505 at 0.05 for two strata of one draw each. The weighted KL/Chernoff engine
+    holds for any independent draws in [0, 1] (#15).
+    """
+
     equal = bool(np.allclose(coefficients, coefficients[0], rtol=COEFFICIENT_TOLERANCE, atol=0.0))
     single_rollout = all(outcome.trials == 1 for outcome in outcomes)
     failures = sum(outcome.failures for outcome in outcomes)
     unclassified = sum(outcome.unclassified for outcome in outcomes)
     trials = sum(outcome.trials for outcome in outcomes)
 
-    if equal and single_rollout:
+    if binomial and equal and single_rollout:
         if one_sided:
             upper = binomial_upper_bound(failures + unclassified, trials, alpha=alpha_upper)
             return 0.0, upper, EXACT_METHOD, equal
@@ -365,6 +375,7 @@ def estimate_tree(
             alpha_lower=alpha_lower,
             alpha_upper=alpha_upper,
             one_sided=one_sided,
+            binomial=design.method == "direct",
         )
         estimates.append(
             NodeEstimate(
@@ -466,6 +477,7 @@ def estimate_slice(
         alpha_lower=endpoint,
         alpha_upper=endpoint,
         one_sided=one_sided,
+        binomial=design.method == "direct",
     )
     return NodeEstimate(
         node_id=f"slice:{level}={value}",
@@ -599,7 +611,12 @@ def estimate_reweighted(
     one_sided = coverage_mode == "one_sided_upper"
     endpoint = alpha if one_sided else alpha / 2.0
     lower, upper, method, _ = _bounds(
-        reweighted, normalized, alpha_lower=endpoint, alpha_upper=endpoint, one_sided=one_sided
+        reweighted,
+        normalized,
+        alpha_lower=endpoint,
+        alpha_upper=endpoint,
+        one_sided=one_sided,
+        binomial=design.method == "direct",
     )
     return ReweightedEstimate(
         id=identifier,
