@@ -39,6 +39,14 @@ Two measures are proved in a different but equal form, and a property test check
 | greedy CVaR, the worst `1 − β` of the weight | Rockafellar–Uryasev form | `test_weighted_cvar_equals_its_rockafellar_uryasev_form` |
 | top-`k` mean by partition | CVaR at `β = 1 − k/n` with equal weights | `test_top_k_mean_is_cvar_with_equal_weights` |
 
+For CVaR, part of that equality is proved as well:
+- `cvar_eq_of_isQuantile`: the infimum over every `t` is attained at a weighted `β`-quantile.
+- `exists_isQuantile`: one of the values is such a quantile.
+- `cvar_eq_inf'_values`: CVaR is the smallest value of the objective at the values themselves, which is how the property test computes the Rockafellar–Uryasev form.
+- `cvarObjective_eq_tailAverage`: at a quantile, the objective is the greedy tail average.
+
+The test checks the remaining step, that `weighted_cvar`'s loop computes that average.
+
 The proofs are about real numbers. Floating-point rounding is outside their scope. For example,
 `worst_of_k_risk` evaluates `1 − (1 − p)^k` as `-expm1(k·log1p(-p))`.
 
