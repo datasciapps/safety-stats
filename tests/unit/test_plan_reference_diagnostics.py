@@ -243,6 +243,122 @@ def test_comparisons_and_comparison_sets_may_share_a_family() -> None:
     assert validate_plan_references(plan) == []
 
 
+def _families(gate: float, evidence: float) -> list[dict[str, Any]]:
+    """A claim family ``gate`` and a family ``ev`` for the interval the claim is decided on."""
+
+    return [
+        {"id": "gate", "purpose": "all_mandatory", "method": "intersection_union", "alpha": gate},
+        {**_FAMILY, "id": "ev", "alpha": evidence},
+    ]
+
+
+def _direct_evidence(**overrides: Any) -> dict[str, Any]:
+    return {"enabled": True, "family": "ev", "independence": {"primary": "a"}, **overrides}
+
+
+def _claim_alpha_codes(plan: AnalysisPlan) -> list[Diagnostic]:
+    return [
+        item
+        for item in validate_plan_references(plan)
+        if item.code == "PLAN_INVALID_MULTIPLICITY" and item.scope == "plan/claims/claim"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("gate", "evidence", "direct", "refused"),
+    [
+        # The case of #10: each endpoint spends all of 0.2 per direction, the claim states 0.01.
+        (0.01, 0.2, {"coverage_mode": "per_direction"}, True),
+        (0.2, 0.2, {"coverage_mode": "per_direction"}, False),
+        # Two-sided, each endpoint spends half of the family's alpha.
+        (0.05, 0.1, {}, False),
+        (0.04, 0.1, {}, True),
+        # A projected endpoint misses with the joint chance: the whole alpha two-sided, twice
+        # it per direction.
+        (0.05, 0.1, {"hierarchy_nodes": True}, True),
+        (0.1, 0.1, {"hierarchy_nodes": True}, False),
+        (0.05, 0.1, {"hierarchy_nodes": True, "hierarchy_region": "none"}, False),
+        (0.05, 0.05, {"hierarchy_nodes": True, "coverage_mode": "per_direction"}, True),
+        (0.1, 0.05, {"hierarchy_nodes": True, "coverage_mode": "per_direction"}, False),
+    ],
+)
+def test_a_claim_cannot_state_less_alpha_than_its_direct_interval_spends(
+    gate: float, evidence: float, direct: dict[str, Any], refused: bool
+) -> None:
+    plan = _plan(
+        families=_families(gate, evidence),
+        direct=_direct_evidence(**direct),
+        claims=[_claim(family="gate")],
+    )
+    found = _claim_alpha_codes(plan)
+    assert bool(found) == refused
+    if refused:
+        (item,) = found
+        _check(item, "ERROR", "plan/claims/claim", "can be decided on outputs.direct_mean")
+
+
+def test_a_claim_cannot_state_less_alpha_than_its_prompt_bounds_spend() -> None:
+    plan = _plan(
+        families=_families(0.05, 0.2),
+        prompt_bounds={"enabled": True, "family": "ev"},
+        claims=[_claim(family="gate")],
+    )
+    (found,) = _claim_alpha_codes(plan)
+    _check(found, "ERROR", "plan/claims/claim", "can miss with probability up to 0.1:")
+    assert "can be decided on outputs.prompt_bounds" in found.message
+
+
+def test_prompt_bounds_count_even_where_a_direct_interval_is_requested() -> None:
+    # The propagated interval decides the claim when the direct one cannot be computed.
+    plan = _plan(
+        families=[*_families(0.05, 0.05), {**_FAMILY, "id": "wide", "alpha": 0.2}],
+        prompt_bounds={"enabled": True, "family": "wide"},
+        direct=_direct_evidence(),
+        claims=[_claim(family="gate")],
+    )
+    (found,) = _claim_alpha_codes(plan)
+    assert "can be decided on outputs.prompt_bounds" in found.message
+
+
+def test_a_direct_interval_for_other_groups_cannot_decide_the_claim() -> None:
+    plan = _plan(
+        families=_families(0.01, 0.2),
+        groups=[{"id": "all", "filter": {"suite": "s"}}, {"id": "other", "filter": {"suite": "t"}}],
+        direct=_direct_evidence(groups=["other"]),
+        claims=[_claim(family="gate")],
+    )
+    assert _claim_alpha_codes(plan) == []
+
+
+def test_a_comparison_claim_cannot_state_less_alpha_than_its_comparison_spends() -> None:
+    plan = _plan(
+        families=_families(0.1, 0.2),
+        comparisons=[_comparison(family="ev", coverage_mode="per_direction")],
+        claims=[
+            {
+                "id": "claim",
+                "title": "C",
+                "comparison": "cmp",
+                "family": "gate",
+                "acceptable_upper": 0.01,
+                "unacceptable_lower": 0.1,
+            }
+        ],
+    )
+    (found,) = _claim_alpha_codes(plan)
+    _check(found, "ERROR", "plan/claims/claim", "can be decided on comparison 'cmp'")
+    assert "with coverage_mode: per_direction each endpoint spends all of it" in found.message
+
+
+def test_a_noisy_valid_claim_states_the_alpha_its_test_spends() -> None:
+    plan = _plan(
+        families=_families(0.01, 0.2),
+        direct=_direct_evidence(coverage_mode="per_direction"),
+        claims=[_claim(family="gate", method="noisy_valid_test")],
+    )
+    assert _claim_alpha_codes(plan) == []
+
+
 def test_simultaneous_prompt_bounds_need_a_bonferroni_family() -> None:
     plan = _plan(
         families=[{**_FAMILY, "method": "intersection_union"}],

@@ -34,6 +34,18 @@ described in their pull requests.
   intervals are now clipped to [0, 1]. `DesignBasedBounds.estimate_clipped` says when that
   changed one, and so does an assumption of the interval. The bounds are unchanged.
 
+- **A claim that states less alpha than its interval spends is refused (#10).** A claim
+  reports its own family's `alpha` as its error budget, but is decided on an interval of
+  another family: the direct-mean intervals', the prompt bounds' or its comparison's. Nothing
+  tied the two together. A claim in a family of 0.01, decided on direct-mean intervals at 0.2
+  per direction, passed wrongly with probability 0.0453 at a true risk just above its
+  threshold, while it stated 0.01. Plan validation now refuses, with
+  `PLAN_INVALID_MULTIPLICITY`, a claim whose family's `alpha` is below the chance that an
+  endpoint deciding it misses: half the interval family's `alpha` in two-sided mode and all of
+  it per direction. An endpoint projected onto the hierarchy region keeps only the joint level,
+  the whole `alpha` two-sided and twice it per direction. A `noisy_valid_test` claim already
+  states the `alpha` its test spends and is not checked. No plan under `examples/` changes.
+
 - **A multiplicity family named by two sections is refused (#11).** Prompt bounds, direct-mean
   intervals, anytime bounds, a judge calibration and the comparisons each spend the whole
   `alpha` of the family they name, and each states that family's coverage for its own

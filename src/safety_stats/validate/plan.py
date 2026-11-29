@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from safety_stats.config.models import AnalysisPlan
+from safety_stats.config.models import AnalysisPlan, ClaimSpec
 from safety_stats.schema.reports import Diagnostic
 from safety_stats.schema.scopes import plan_scope
 
@@ -21,6 +21,63 @@ def noisy_valid_test_supported(plan: AnalysisPlan) -> bool:
         and calibration.mode == "validated"
         and calibration.sampling == "simple_random"
     )
+
+
+def _endpoint_miss(alpha: float, coverage_mode: str, projected: bool) -> float:
+    """The most a family's interval endpoint can miss by, in the direction it decides.
+
+    A raw endpoint spends at most the directional alpha: half the family's in two-sided mode,
+    all of it per direction. A projected endpoint misses whenever the joint event fails
+    (analysis/regions.py), so it can miss with the joint chance: the family's alpha in
+    two-sided mode, twice that per direction.
+    """
+
+    if coverage_mode == "two_sided":
+        return alpha if projected else alpha / 2
+    return min(1.0, 2 * alpha) if projected else alpha
+
+
+def _deciding_intervals(plan: AnalysisPlan, claim: ClaimSpec) -> list[tuple[str, str, bool, str]]:
+    """The sections whose interval can decide ``claim``: label, family, projected, mode.
+
+    A comparison claim is decided on its comparison's interval. A claim on a group's measure
+    is decided on its direct interval where one is requested, and on the interval propagated
+    from the prompt bounds otherwise, or where the direct interval cannot be computed.
+    """
+
+    if claim.comparison:
+        spec = next(
+            (item for item in plan.expanded_comparisons() if item.id == claim.comparison), None
+        )
+        if spec is None or spec.family is None:
+            return []
+        projected = spec.hierarchy_nodes and spec.hierarchy_region == "linear_program"
+        return [(f"comparison {spec.id!r}", spec.family, projected, spec.coverage_mode)]
+    found: list[tuple[str, str, bool, str]] = []
+    bounds = plan.outputs.prompt_bounds
+    if bounds.enabled and bounds.family is not None:
+        found.append(("outputs.prompt_bounds", bounds.family, False, bounds.coverage_mode))
+    direct = plan.outputs.direct_mean_intervals
+    measure = next(
+        (item for item in plan.outputs.risk_measures if item.id == claim.measure), None
+    )
+    if (
+        direct.enabled
+        and direct.family is not None
+        and measure is not None
+        and (measure.type == "weighted_mean" or measure.direct_interval)
+        and (direct.groups is None or claim.group in direct.groups)
+    ):
+        # Only weighted-mean rows are projected onto the hierarchy region.
+        projected = (
+            measure.type == "weighted_mean"
+            and direct.hierarchy_nodes
+            and direct.hierarchy_region == "linear_program"
+        )
+        found.append(
+            ("outputs.direct_mean_intervals", direct.family, projected, direct.coverage_mode)
+        )
+    return found
 
 
 def validate_plan_references(plan: AnalysisPlan) -> list[Diagnostic]:
@@ -328,6 +385,42 @@ def validate_plan_references(plan: AnalysisPlan) -> list[Diagnostic]:
                     scope=plan_scope("multiplicity", "families", family_id),
                 )
             )
+    # A claim states its own family's alpha as its error budget, but is decided on an interval
+    # of another family, whose endpoint can miss more often (#10). A noisy_valid_test claim
+    # states the alpha its test spends, taken from the interval itself, so it is left out.
+    for claim in plan.claims:
+        claim_family = families.get(claim.family)
+        if claim_family is None or claim.method == "noisy_valid_test":
+            continue
+        for section, family_id, projected, coverage_mode in _deciding_intervals(plan, claim):
+            if family_id not in families:
+                continue
+            miss = _endpoint_miss(families[family_id].alpha, coverage_mode, projected)
+            if claim_family.alpha < miss:
+                why = (
+                    "an endpoint projected onto the hierarchy region misses whenever any raw "
+                    "endpoint does"
+                    if projected
+                    else "each endpoint spends half of it"
+                    if coverage_mode == "two_sided"
+                    else "with coverage_mode: per_direction each endpoint spends all of it"
+                )
+                diagnostics.append(
+                    Diagnostic(
+                        code="PLAN_INVALID_MULTIPLICITY",
+                        severity="ERROR",
+                        message=(
+                            f"claim {claim.id!r} states the alpha of its family "
+                            f"{claim.family!r}, {claim_family.alpha:g}, as its error budget, "
+                            f"but can be decided on {section}, whose endpoint can miss with "
+                            f"probability up to {miss:g}: its family {family_id!r} has alpha "
+                            f"{families[family_id].alpha:g}, and {why}. Raise the alpha of "
+                            f"{claim.family!r} to at least {miss:g}, or lower that of "
+                            f"{family_id!r}"
+                        ),
+                        scope=plan_scope("claims", claim.id),
+                    )
+                )
     prompt_bounds = plan.outputs.prompt_bounds
     prompt_family = prompt_bounds.family
     # Prompt bounds are on by default, and take their alpha from a family, simultaneous or

@@ -19,9 +19,11 @@ section.
 An interval claim is `PASS` when its upper bound `U` is at or below `acceptable_upper`, and
 `FAIL` when its lower bound `L` is at or above `unacceptable_lower`. A wrong `PASS` needs a
 true risk `R` above `acceptable_upper` and so above `U`. A wrong `FAIL` needs `R` below
-`unacceptable_lower` and so below `L`. The bounds hold, in each direction, with the
-probability the claim's family allots, so the chance of a wrong verdict is bounded by the same
-error budget at any thresholds, including thresholds chosen after the bounds were seen.
+`unacceptable_lower` and so below `L`. Each bound misses, in its direction, with probability at
+most the claim family's `alpha`: plan validation refuses a claim whose family's `alpha` is below
+what an endpoint deciding it can spend (`PLAN_INVALID_MULTIPLICITY`). The chance of a wrong
+verdict is therefore bounded by the same error budget at any thresholds, including thresholds
+chosen after the bounds were seen.
 
 What a later threshold cannot show is that the requirement existed before the evidence. A
 threshold set just above a known upper bound passes by construction. The report therefore

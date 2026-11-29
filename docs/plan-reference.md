@@ -1388,6 +1388,22 @@ claims:
 
 `acceptable_upper` must be lower than `unacceptable_lower`.
 
+A claim states its family's `alpha` as its error budget, but is decided on an interval of
+another family: its comparison's, the direct-mean intervals' where its group and measure have
+one, or the prompt bounds', from which the interval is propagated otherwise or where the direct
+interval cannot be computed. The claim's `alpha` must be at least the chance that an endpoint
+of those intervals misses in the direction it decides:
+
+| Interval | `two_sided` | `per_direction` |
+|---|---|---|
+| raw endpoint | half the family's `alpha` | the family's `alpha` |
+| projected onto the hierarchy region (`hierarchy_nodes: true`, `hierarchy_region: linear_program`) | the family's `alpha` | twice the family's `alpha` |
+
+A projected endpoint misses whenever any raw endpoint of the region does, so it keeps only the
+joint level. A plan whose claim states less is refused (`PLAN_INVALID_MULTIPLICITY`). A
+`noisy_valid_test` claim states the `alpha` its test spends, taken from the interval itself,
+and is not checked this way.
+
 A [decision policy](decision-policy.md) (experimental) can set or revise the thresholds of
 `corrected_interval` claims outside the plan, after the run if need be, without changing the
 plan's hash. `hash-plan --inference` prints the hash a policy names, which leaves those

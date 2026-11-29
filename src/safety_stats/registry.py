@@ -2002,7 +2002,8 @@ _CODES: tuple[CodeEntry, ...] = (
             "intervals, anytime bounds, judge calibration or the comparisons, the direct "
             "comparisons sharing a family use one coverage_mode and one set of independence "
             "profiles, and an adaptive claim, which takes its family's whole alpha, shares the "
-            "family with no other adaptive claim and with no section."
+            "family with no other adaptive claim and with no section. A claim's family alpha "
+            "is at least the chance that an endpoint of the interval deciding it misses."
         ),
         consequence="The integrity status is invalid, so no claim can pass.",
         remedy=(
@@ -2011,7 +2012,9 @@ _CODES: tuple[CodeEntry, ...] = (
             "bonferroni family, in multiplicity.families[].method; give each section a family "
             "of its own; align coverage_mode and independence across the comparisons sharing "
             "a family, or split them into separate families; give each adaptive claim a family "
-            "of its own, which only claims under claims may share."
+            "of its own, which only claims under claims may share; raise a claim family's "
+            "alpha to what the interval deciding the claim spends, or lower that interval "
+            "family's."
         ),
     ),
     CodeEntry(
