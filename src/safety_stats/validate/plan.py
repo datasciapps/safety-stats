@@ -288,6 +288,30 @@ def validate_plan_references(plan: AnalysisPlan) -> list[Diagnostic]:
     for named, section in sections:
         if named is not None:
             spenders.setdefault(named, []).append(section)
+    # Each section spends its family's whole alpha on its own intervals and states the
+    # family's coverage for them alone, so two sections in one family would spend it twice
+    # (#11). Comparisons and comparison sets are one section: the simultaneous ones in a
+    # family are calibrated together.
+    for family_id, named_by in sorted(spenders.items()):
+        kinds = {
+            "comparisons" if section.startswith("comparison") else section
+            for section in named_by
+        }
+        if family_id in families and len(kinds) > 1:
+            diagnostics.append(
+                Diagnostic(
+                    code="PLAN_INVALID_MULTIPLICITY",
+                    severity="ERROR",
+                    message=(
+                        f"the multiplicity family {family_id!r} is named by "
+                        f"{', '.join(named_by)}. Each spends the family's whole alpha on its "
+                        "own intervals, so together they would spend it "
+                        f"{'twice' if len(kinds) == 2 else f'{len(kinds)} times'}; give each a "
+                        "family of its own"
+                    ),
+                    scope=plan_scope("multiplicity", "families", family_id),
+                )
+            )
     for family_id, adaptive_ids in sorted(adaptive_families.items()):
         if family_id in families and family_id in spenders:
             diagnostics.append(

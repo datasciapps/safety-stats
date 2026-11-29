@@ -34,6 +34,15 @@ described in their pull requests.
   intervals are now clipped to [0, 1]. `DesignBasedBounds.estimate_clipped` says when that
   changed one, and so does an assumption of the interval. The bounds are unchanged.
 
+- **A multiplicity family named by two sections is refused (#11).** Prompt bounds, direct-mean
+  intervals, anytime bounds, a judge calibration and the comparisons each spend the whole
+  `alpha` of the family they name, and each states that family's coverage for its own
+  intervals. A plan could name one family in several of them, spending its `alpha` once in
+  each: 0.15 for a family of 0.05 named by three. Such a plan is now refused with
+  `PLAN_INVALID_MULTIPLICITY`. Comparisons and comparison sets still share a family, since
+  they are calibrated together, and claims may share one with any section. No plan under
+  `examples/` changes.
+
 - **Generative bounds under `proportional_stratified` no longer use Clopper–Pearson (#15).**
   With equal coefficients and one rollout per rewrite, the generative pipeline bounded the
   pooled count exactly, under any sampling method. Under `proportional_stratified`, the seeds

@@ -6,6 +6,7 @@ the code, the severity, the scope and a distinctive fragment of the message. No 
 
 from __future__ import annotations
 
+from itertools import combinations
 from typing import Any
 
 import pytest
@@ -39,6 +40,7 @@ def _plan(
     groups: list[dict[str, Any]] | None = None,
     claims: list[dict[str, Any]] | None = None,
     comparisons: list[dict[str, Any]] | None = None,
+    comparison_sets: list[dict[str, Any]] | None = None,
     design: dict[str, Any] | None = None,
     prompt_bounds: dict[str, Any] | None = None,
     direct: dict[str, Any] | None = None,
@@ -63,6 +65,7 @@ def _plan(
                 "risk_measures": measures if measures is not None else [_MEASURE],
             },
             "comparisons": comparisons or [],
+            "comparison_sets": comparison_sets or [],
             "multiplicity": {"families": families if families is not None else [_FAMILY]},
             "claims": claims or [],
         }
@@ -192,6 +195,52 @@ def test_comparisons_sharing_a_family_must_share_independence_profiles() -> None
         "plan/multiplicity/families/fam",
         "same primary and sensitivity independence profiles",
     )
+
+
+# Sections that each spend a family's whole alpha, named by the arguments of _plan (#11).
+_SECTIONS: dict[str, dict[str, Any]] = {
+    "prompt_bounds": {"prompt_bounds": {"enabled": True, "family": "fam"}},
+    "direct": {"direct": {"enabled": True, "family": "fam", "independence": {"primary": "a"}}},
+    "comparison": {"comparisons": [_comparison()]},
+}
+
+
+@pytest.mark.parametrize("pair", list(combinations(_SECTIONS, 2)))
+def test_two_sections_cannot_share_a_family(pair: tuple[str, str]) -> None:
+    plan = _plan(**{key: value for name in pair for key, value in _SECTIONS[name].items()})
+    found = _only(plan, "PLAN_INVALID_MULTIPLICITY")
+    _check(found, "ERROR", "plan/multiplicity/families/fam", "would spend it twice")
+
+
+def test_a_family_shared_by_three_sections_names_them() -> None:
+    plan = _plan(**{key: value for spec in _SECTIONS.values() for key, value in spec.items()})
+    found = _only(plan, "PLAN_INVALID_MULTIPLICITY")
+    _check(
+        found,
+        "ERROR",
+        "plan/multiplicity/families/fam",
+        "named by outputs.prompt_bounds, outputs.direct_mean_intervals, comparison 'cmp'. ",
+    )
+    assert "would spend it 3 times" in found.message
+
+
+def test_comparisons_and_comparison_sets_may_share_a_family() -> None:
+    # The simultaneous comparisons of a family are calibrated together, sets included.
+    plan = _plan(
+        comparisons=[_comparison(id="one"), _comparison(id="two")],
+        comparison_sets=[
+            {
+                "id": "set",
+                "cohorts": ["cand", "base"],
+                "contrasts": {"type": "versus_reference", "reference": "base"},
+                "group": "all",
+                "measure": "mean",
+                "family": "fam",
+                "independence": {"primary": "a"},
+            }
+        ],
+    )
+    assert validate_plan_references(plan) == []
 
 
 def test_simultaneous_prompt_bounds_need_a_bonferroni_family() -> None:

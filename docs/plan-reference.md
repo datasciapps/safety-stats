@@ -1361,6 +1361,14 @@ Families specify `purpose`, `method`, and `alpha`. Supported method names are:
 
 The simultaneous prompt-bound family must use a Bonferroni method in v1.
 
+A family serves one section. `outputs.prompt_bounds`, `outputs.direct_mean_intervals`,
+`outputs.anytime_bounds`, `inputs.judge_calibration` and the comparisons each spend the whole
+`alpha` of the family they name, and each states that family's coverage for its own intervals
+alone. Two of them in one family would spend its `alpha` twice, so such a plan is refused
+(`PLAN_INVALID_MULTIPLICITY`). Comparisons and comparison sets count as one section: the
+simultaneous comparisons of a family are calibrated together. Claims under `claims` may share a
+family with any section, since each claim takes the family's whole `alpha` by design.
+
 ## `claims`
 
 A group-risk claim names cohort, group, and measure. A comparison claim names only its comparison.
