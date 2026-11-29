@@ -550,6 +550,35 @@ def test_fixed_size_run_with_an_undrawn_stratum_has_no_certifying_interval(
     assert stratified == []
 
 
+def test_an_estimate_above_one_is_reported_clipped_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Every drawn rollout fails, and three more items were drawn than expected (#14).
+
+    The Horvitz-Thompson estimate is then the drawn count over the expected count, above one.
+    """
+    plan_path, evals, samples = _write_frame(tmp_path)
+    drawn = samples["id"].nunique()
+    frame = pd.read_csv(tmp_path / "design.csv")
+    frame["inclusion_probability"] = (drawn - 3) / FRAME_SIZE
+    frame.to_csv(tmp_path / "design.csv", index=False)
+    _patch(monkeypatch, evals, samples.assign(score_harmful="FAIL"))
+
+    report = analyze(plan=plan_path, logs="ignored")
+
+    intervals = [
+        interval
+        for row in report.group_risks
+        for interval in row.intervals
+        if interval.interval_id.startswith("horvitz_thompson")
+    ]
+    assert intervals
+    for interval in intervals:
+        assert interval.completion_estimate_lower == interval.completion_estimate_upper == 1.0
+        assert interval.upper == 1.0
+        assert any("clipped to [0, 1]" in text for text in interval.assumptions)
+
+
 def test_fixed_size_requires_a_constant_probability_within_each_stratum(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

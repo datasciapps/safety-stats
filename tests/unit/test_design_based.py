@@ -251,6 +251,39 @@ def test_fixed_size_rejects_a_stratum_with_target_weight_and_no_draws() -> None:
     assert bounds.lower == 0.0
 
 
+def test_estimates_are_reported_within_the_unit_interval() -> None:
+    """An unbiased design-based estimate can leave [0, 1], but a risk cannot (#14).
+
+    Eight of ten items drawn at pi = 0.5, all failing, give a Horvitz-Thompson estimate of 1.6,
+    which was reported beside the interval [0.461, 1]. One heavy item drawn from a stratum of
+    two gives a stratified estimate of 1.8.
+    """
+    sampled = np.array([True] * 8 + [False] * 2)
+    rates = np.where(sampled, 1.0, 0.0)
+    poisson = horvitz_thompson_mean_bounds(
+        InclusionDesign(_frame(10), np.full(10, 0.5), sampled),
+        rates, rates, alpha_lower=0.05, alpha_upper=0.05,
+    )
+    heavy = fixed_size_mean_bounds(
+        FixedSizeDesign(np.array([0, 0]), np.array([0.9, 0.1]), np.array([1]),
+                        np.array([True, False])),
+        np.array([1.0, 0.0]), np.array([1.0, 0.0]), alpha_lower=0.05, alpha_upper=0.05,
+    )
+    for bounds in (poisson, heavy):
+        assert bounds.estimate_clipped
+        assert bounds.estimate == bounds.completion_estimate_lower == 1.0
+        assert bounds.completion_estimate_upper == 1.0
+        assert bounds.lower <= bounds.estimate <= bounds.upper
+    assert poisson.lower == pytest.approx(0.4606, abs=1e-4)
+
+    inside = horvitz_thompson_mean_bounds(
+        InclusionDesign(_frame(10), np.full(10, 0.5), sampled),
+        rates / 4, rates / 4, alpha_lower=0.05, alpha_upper=0.05,
+    )
+    assert not inside.estimate_clipped
+    assert inside.estimate == pytest.approx(0.4, abs=1e-12)
+
+
 def test_fixed_size_handles_a_target_confined_to_part_of_the_frame() -> None:
     """A hierarchy node consumes stratum draws it does not use; K reflects that."""
     rng = np.random.default_rng(31)

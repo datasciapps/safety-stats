@@ -26,6 +26,14 @@ described in their pull requests.
   `DIRECT_MEAN_INTERVAL_INVALID` error, or `HIERARCHY_MEAN_INTERVAL_INVALID` for a hierarchy
   node.
 
+- **A design-based estimate is reported within [0, 1] (#14).** The Horvitz–Thompson and
+  stratified estimators are unbiased but unbounded, so a sample that drew more items than
+  expected, all failing, reported an estimate above 1: 1.6 beside the interval [0.461, 1] for
+  eight of ten items drawn at `pi = 0.5`. `estimate` and the completion estimates of
+  `stats.design_based` and of `horvitz_thompson_*` and `stratified_without_replacement_*`
+  intervals are now clipped to [0, 1]. `DesignBasedBounds.estimate_clipped` says when that
+  changed one, and so does an assumption of the interval. The bounds are unchanged.
+
 ## 0.16.0 - 2026-11-23
 
 ### Fixed
