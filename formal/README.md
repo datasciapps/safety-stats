@@ -26,10 +26,23 @@ The file also proves two supporting facts:
 - CVaR is at least the weighted mean: `weightedMean_le_cvarObjective`.
 - One item of `worst_of_k` lies between a single attempt and the union bound: `worstOfK_item_sandwich`, via Bernoulli's inequality `one_sub_mul_le_pow`.
 
+`SafetyStatsFormal/Multiplicity.lean` covers how a family of intervals or claims shares its
+error level `α`, in `src/safety_stats/stats/multiplicity.py` and
+`src/safety_stats/stats/tree_calibration.py`. Each member's own coverage is a hypothesis. The
+theorems prove that the allocation turns the members' guarantees into the family's.
+
+| Python | Lean definition | Theorems |
+|---|---|---|
+| `bonferroni_allocate` | `bonferroniShare` | The shares sum to `α`: `bonferroniShare_sum`. Members that err with probability at most their shares err together with probability at most `α`, whatever their dependence: `bonferroni_family`, via `union_bound`. |
+| `sidak_local_alpha` | `sidakLevel` | `m` independent members at the level are all covered with probability exactly `1 − α`: `one_sub_sidakLevel_pow` and `sidak_coverage`. The level is at least `α / m`: `div_le_sidakLevel`. |
+| `calibrate_independent_frontiers` | | Bonferroni shares across frontiers, however the frontiers depend on each other, and Šidák levels within each: `frontier_coverage` and `frontier_coverage_of_weights`. |
+
 ## How the proofs connect to the code
 
-A proof covers the mathematics. A property test in `tests/property/test_risk_properties.py`
-checks that the implementation computes it. Each theorem's docstring names that test, and
+A proof covers the mathematics. A property test checks that the implementation computes it:
+`tests/property/test_risk_properties.py` for the risk measures, and
+`tests/property/test_multiplicity_properties.py` for the allocations. Each theorem's docstring
+names that test, and
 `tests/test_repository_consistency.py` fails if a named test disappears.
 
 Two measures are proved in a different but equal form, and a property test checks each equality:
