@@ -152,7 +152,10 @@ def _judge_corrected_comparison_interval(
     spent = sum(
         item.alpha or 0.0 for item in (candidate_calibration, baseline_calibration)
     ) + sum(share.alpha for share in (candidate_share, baseline_share) if share is not None)
-    base_alpha = primary.family_alpha
+    # The base interval's own miss chance: twice its family's alpha per direction (#12).
+    base_miss = (
+        1 - primary.simultaneous_coverage if primary.simultaneous_coverage is not None else None
+    )
     certified = gap is None and result.eligibility == "certifying"
     # A stratified design labels some fine strata more often than others; its fine strata,
     # weighted by their sizes, weight the rollouts equally, not its labels.
@@ -177,7 +180,7 @@ def _judge_corrected_comparison_interval(
         family=family_id,
         family_alpha=spent,
         simultaneous_coverage=(
-            1 - (base_alpha + spent) if certified and base_alpha is not None else None
+            1 - (base_miss + spent) if certified and base_miss is not None else None
         ),
         raw_lower=primary.lower,
         raw_upper=primary.upper,

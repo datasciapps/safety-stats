@@ -360,9 +360,12 @@ that hold rollouts a plan policy classified do not.
 Threshold claims whose evidence carries a validated correction are decided from the corrected
 bounds; an `assumed` correction never affects a claim. One calibration is estimated per cohort
 by exact Clopper-Pearson bounds within each judge stratum. The corrected interval's coverage is
-the union of three budgets: its own family's, the judge family's, and that of the bound on its
+the union of three budgets: the chance that the interval it corrects misses, the judge family's,
+and that of the bound on its
 [unclassified share](judge-misclassification.md#unclassified-rollouts). The last is a quarter
-of the calibration's share of the judge family budget, and is spent on top of it; a row that
+of the calibration's share of the judge family budget, and is spent on top of it. The first is
+its family's `alpha` in two-sided mode and twice that with `coverage_mode: per_direction`, where
+each endpoint spends the whole `alpha`. A row that
 needs no share bound, such as one holding rollouts a plan policy classified under a policy
 whose bounds complete the unclassified ones, spends none. A plan
 declares one mode: `assumed`, `validated` or `transported` (below).

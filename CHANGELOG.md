@@ -5,6 +5,17 @@ described in their pull requests.
 
 ## Unreleased
 
+### Fixed
+
+- **A judge-corrected interval no longer overstates its coverage per direction (#12).** A
+  certified `judge_corrected_validated` interval stated a simultaneous coverage of one minus
+  its base interval's family `alpha` and the calibration's budget. With
+  `coverage_mode: per_direction`, each endpoint of the base interval spends the whole `alpha`,
+  so the base interval misses with probability up to twice that. The stated coverage now uses
+  the base interval's own joint miss chance, one minus its `simultaneous_coverage`. It is lower
+  by the family's `alpha` per direction, for group rows and comparisons alike, and unchanged in
+  two-sided mode.
+
 ## 0.16.0 - 2026-11-23
 
 ### Fixed
