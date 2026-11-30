@@ -1043,15 +1043,21 @@ def _judge_corrected_interval(
     # assumed one always is.
     certified = validated and gap is None and result.eligibility == "certifying"
     base = next((item for item in result.intervals if item.role == "primary"), None)
-    base_alpha = base.family_alpha if base is not None else None
+    # The chance that the base interval misses, which is its family's alpha in two-sided mode
+    # but twice that per direction, where each endpoint spends the whole alpha (#12).
+    base_miss = (
+        1 - base.simultaneous_coverage
+        if base is not None and base.simultaneous_coverage is not None
+        else None
+    )
     spent = calibration.alpha if calibration.alpha is not None else judge_alpha
     # The share bound is one more endpoint of a measured judge model, so its alpha joins
     # the calibration's at both ends.
     if spent is not None and unclassified is not None:
         spent += unclassified.alpha
     simultaneous = (
-        1 - (base_alpha + spent)
-        if certified and base_alpha is not None and spent is not None
+        1 - (base_miss + spent)
+        if certified and base_miss is not None and spent is not None
         else None
     )
     # Each corrected endpoint uses the base endpoint plus two of the four calibration

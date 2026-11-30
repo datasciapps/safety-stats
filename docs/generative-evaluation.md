@@ -283,18 +283,23 @@ change. The live example's auditor kernel is a reference kernel for them; see
 
 ## Why the intervals are exact
 
-Path selection is independent of outcomes. Conditional on the number of draws that landed in a
-node, those draws are independent observations from that node's conditional distribution, so
-exact Clopper--Pearson bounds apply conditionally -- and a bound valid for every realized count
-is valid unconditionally.
+Path selection is independent of outcomes. Under `direct` sampling, conditional on the number
+of draws that landed in a node, those draws are independent observations from that node's
+conditional distribution, so exact Clopper--Pearson bounds apply conditionally -- and a bound
+valid for every realized count is valid unconditionally.
 
 The same argument licenses Šidák calibration across siblings: conditional on the count vector,
 siblings hold disjoint sets of independent draws, so their coverage events are independent.
 It also licenses reporting only the nodes that received draws, because that rule reads the
 counts, which are outcome-independent, and never the failures.
 
-Exactness needs equal coefficients and one rollout per rewrite. Where either fails, the
-weighted KL/Chernoff engine takes over and the interval reports which kernel it used.
+Exactness needs `direct` sampling, equal coefficients and one rollout per rewrite. Under
+`proportional_stratified` a node's draws come from seed strata with rates of their own, so even
+with equal coefficients their count is a sum of binomials, not a binomial, and Clopper--Pearson
+can cover less than its level: 0.9495 at 0.95 for two seeds of one draw each. Where any of the
+three fails, the weighted KL/Chernoff engine, which holds for any independent draws in
+\([0,1]\), takes over, and the interval reports which kernel it used. With no failure the
+two give the same bound.
 
 **Spend the budget on rewrites, not rollouts.** At a fixed number of target evaluations, one
 rollout per rewrite is tighter than two by 1.28x, than four by 1.48x, and than eight by 1.86x.
@@ -363,8 +368,8 @@ frontier, every transformation arm sits *below* them, so "what is the risk in Ma
 a node -- it is spread across every seed.
 
 The estimand is still well defined, and the draws landing in it are still independent
-conditional on their count, so `--slice language=maltese` reports it with the same exact
-construction. On the worked example, reading the same question off the tree as a worst case
+conditional on their count, so `--slice language=maltese` reports it with the same
+construction: exact under `direct` sampling. On the worked example, reading the same question off the tree as a worst case
 over dozens of thin nodes gives 0.13--0.36; the slice gives 0.027--0.112.
 
 Slices overlap the tree's nodes, so they cannot join its Šidák frontiers and are reported
@@ -611,9 +616,10 @@ Four fields are easy to misread:
   `unclassified_upper` in each `corrected` row.
 - `effective_sample_size` is weight geometry, not information. Precision is governed by how
   many draws there are.
-- `coefficient_ratio` above 1 means the sharp exact kernel was unavailable. Under
-  `proportional_stratified`, a `minimum_rewrites_per_stratum` floor is usually the cause: it
-  buys guaranteed coverage of every seed at roughly 2% of bound width.
+- `coefficient_ratio` above 1 means the draws carry unequal coefficients, which widens the
+  bound and rules out the sharp exact kernel. Under `proportional_stratified`, which never uses
+  that kernel, a `minimum_rewrites_per_stratum` floor is usually the cause: it buys guaranteed
+  coverage of every seed at roughly 2% of bound width.
 
 ## Limitations
 

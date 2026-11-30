@@ -29,6 +29,10 @@ Hoeffding engines apply unchanged, and the resulting bound on \(R/C\) is rescale
 
 No new concentration mathematics is introduced. The reduction is the whole contribution.
 
+\(\widehat R\) is unbiased but not bounded: a sample that drew more items than expected, all
+failing, gives \(\widehat R>1\). The interval is clipped to \([0,1]\), where \(R\) lies,
+so the reported estimate is clipped too, and the interval's assumptions say when it was.
+
 ## What it costs
 
 Two quantities are reported rather than buried, because they govern whether the result is

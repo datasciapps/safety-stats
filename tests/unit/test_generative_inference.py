@@ -169,14 +169,22 @@ def test_integer_allocation_penalty_is_small(tmp_path: Path) -> None:
     assert penalties[3000] < penalties[300]
 
 
-def test_a_budget_that_divides_the_weights_keeps_the_exact_kernel(tmp_path: Path) -> None:
+def test_stratified_sampling_never_uses_the_exact_kernel(tmp_path: Path) -> None:
+    """Equal coefficients do not make a stratified count binomial (#15).
+
+    A budget that divides the weights gives every draw the same coefficient. The seeds still
+    have their own rates, so the pooled count is a sum of binomials, which Clopper-Pearson
+    can under-cover: 0.0505 at 0.05 for two seeds of one draw each, at rates 1 and 0.9495.
+    """
     taxonomy, design, selections = prepare(
         tmp_path, "proportional_stratified", 700, SEVEN_SEEDS
     )
     outcomes = [UnitOutcome(r.sampling_unit_id, 1, 0, 0) for r in selections]
     tree = estimate_tree(taxonomy, design, selections, outcomes, report_all_nodes=False)
-    assert tree.root.method == EXACT_METHOD
     assert tree.root.coefficient_ratio == pytest.approx(1.0)
+    assert tree.root.equal_coefficients
+    assert tree.root.method == WEIGHTED_METHOD
+    assert {node.method for node in tree.nodes if node.draws} == {WEIGHTED_METHOD}
 
 
 def test_unsampled_nodes_are_reported_not_estimated(tmp_path: Path) -> None:

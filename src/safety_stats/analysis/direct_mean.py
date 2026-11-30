@@ -919,6 +919,11 @@ def _sampled_frame_intervals(
             "the estimator's weight.",
             interval_assumptions.LATENT_BINARY_LABEL.text(),
         ]
+        if bounds.estimate_clipped:
+            assumptions.append(
+                "The design-based estimate fell outside [0, 1], as an unbiased estimator of a "
+                "frame mean can, and is reported clipped to [0, 1]; the interval is unaffected."
+            )
         if betting:
             assumptions.append(_BETTING_ASSUMPTION)
         results.append(

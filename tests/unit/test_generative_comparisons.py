@@ -81,6 +81,16 @@ def test_paired_comparison_uses_the_exact_cell_construction(tmp_path: Path) -> N
     assert result.estimand == "risk_difference"
 
 
+def test_a_stratified_paired_comparison_is_not_exact(tmp_path: Path) -> None:
+    """Seed weights 0.3, 0.3 and 0.4 at 1,000 rewrites give every draw the same coefficient,
+    but the seeds have their own rates, so a cell count is not binomial (#15)."""
+    taxonomy, design, selections = prepare(tmp_path, "proportional_stratified", 1000)
+    candidate, baseline = arms(selections, np.random.default_rng(0), ratio=1.3)
+    result = compare_cohorts(taxonomy, design, selections, candidate, baseline)
+    assert result.paired
+    assert result.method == PAIRED_WEIGHTED
+
+
 def test_identical_arms_give_a_difference_of_exactly_zero(tmp_path: Path) -> None:
     taxonomy, design, selections = prepare(tmp_path)
     same = constant(selections, 40)

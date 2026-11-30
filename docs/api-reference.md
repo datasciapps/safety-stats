@@ -481,8 +481,10 @@ Bounds a frame-wide weighted mean from an item sample with known inclusion proba
 The Horvitz-Thompson estimator is rescaled into an ordinary bounded weighted mean, so the
 existing concentration engines apply unchanged. `horvitz_thompson_mean_bounds` assumes
 independent inclusion; `fixed_size_mean_bounds` covers stratified sampling without
-replacement via Hoeffding's reduction. Both report
-`inflation` and `maximum_weight`, which govern the precision cost. Not yet called by the
+replacement via Hoeffding's reduction, and raises `ValueError` for a stratum that carries
+target weight but drew no item. Both report
+`inflation` and `maximum_weight`, which govern the precision cost. Both clip `estimate` and the
+completion estimates to `[0, 1]`, and `estimate_clipped` says whether that changed one. Not yet called by the
 analysis pipeline; see
 [Design-based inference for sampled item frames](design-based-sampling.md).
 

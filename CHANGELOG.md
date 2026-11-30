@@ -5,6 +5,66 @@ described in their pull requests.
 
 ## Unreleased
 
+### Fixed
+
+- **A judge-corrected interval no longer overstates its coverage per direction (#12).** A
+  certified `judge_corrected_validated` interval stated a simultaneous coverage of one minus
+  its base interval's family `alpha` and the calibration's budget. With
+  `coverage_mode: per_direction`, each endpoint of the base interval spends the whole `alpha`,
+  so the base interval misses with probability up to twice that. The stated coverage now uses
+  the base interval's own joint miss chance, one minus its `simultaneous_coverage`. It is lower
+  by the family's `alpha` per direction, for group rows and comparisons alike, and unchanged in
+  two-sided mode.
+
+- **A fixed-size stratum without draws no longer drops out of the bound (#13).**
+  `stats.design_based.fixed_size_mean_bounds` left out a stratum that carries target weight
+  but drew no frame item, so the bound covered only the drawn strata's share of the target: an
+  upper bound of 0.2254 for a mean that the undrawn half of the frame alone could take to 0.5.
+  It now raises `ValueError`. In an analysis this happens only when a stratum realizes none of
+  its planned draws, which already reports `SAMPLE_DRAWS_MISMATCH`. The stratified interval
+  was still labelled `certifying` there. It is now absent, with a
+  `DIRECT_MEAN_INTERVAL_INVALID` error, or `HIERARCHY_MEAN_INTERVAL_INVALID` for a hierarchy
+  node.
+
+- **A design-based estimate is reported within [0, 1] (#14).** The Horvitz–Thompson and
+  stratified estimators are unbiased but unbounded, so a sample that drew more items than
+  expected, all failing, reported an estimate above 1: 1.6 beside the interval [0.461, 1] for
+  eight of ten items drawn at `pi = 0.5`. `estimate` and the completion estimates of
+  `stats.design_based` and of `horvitz_thompson_*` and `stratified_without_replacement_*`
+  intervals are now clipped to [0, 1]. `DesignBasedBounds.estimate_clipped` says when that
+  changed one, and so does an assumption of the interval. The bounds are unchanged.
+
+- **A claim that states less alpha than its interval spends is refused (#10).** A claim
+  reports its own family's `alpha` as its error budget, but is decided on an interval of
+  another family: the direct-mean intervals', the prompt bounds' or its comparison's. Nothing
+  tied the two together. A claim in a family of 0.01, decided on direct-mean intervals at 0.2
+  per direction, passed wrongly with probability 0.0453 at a true risk just above its
+  threshold, while it stated 0.01. Plan validation now refuses, with
+  `PLAN_INVALID_MULTIPLICITY`, a claim whose family's `alpha` is below the chance that an
+  endpoint deciding it misses: half the interval family's `alpha` in two-sided mode and all of
+  it per direction. An endpoint projected onto the hierarchy region keeps only the joint level,
+  the whole `alpha` two-sided and twice it per direction. A `noisy_valid_test` claim already
+  states the `alpha` its test spends and is not checked. No plan under `examples/` changes.
+
+- **A multiplicity family named by two sections is refused (#11).** Prompt bounds, direct-mean
+  intervals, anytime bounds, a judge calibration and the comparisons each spend the whole
+  `alpha` of the family they name, and each states that family's coverage for its own
+  intervals. A plan could name one family in several of them, spending its `alpha` once in
+  each: 0.15 for a family of 0.05 named by three. Such a plan is now refused with
+  `PLAN_INVALID_MULTIPLICITY`. Comparisons and comparison sets still share a family, since
+  they are calibrated together, and claims may share one with any section. No plan under
+  `examples/` changes.
+
+- **Generative bounds under `proportional_stratified` no longer use Clopper–Pearson (#15).**
+  With equal coefficients and one rollout per rewrite, the generative pipeline bounded the
+  pooled count exactly, under any sampling method. Under `proportional_stratified`, the seeds
+  have rates of their own, so the count is a sum of binomials, and Clopper–Pearson could miss
+  more often than its level: 0.0505 at 0.05 for two seeds of one draw each. Nodes, slices,
+  reweightings and paired comparisons under that design now use the weighted KL/Chernoff
+  engine, `weighted_kl_chernoff` or `paired_weighted_kl_chernoff`, which holds for any
+  independent draws. Their bounds can widen slightly. With no failure they are the same.
+  `direct` sampling is unchanged.
+
 ## 0.16.0 - 2026-11-23
 
 ### Fixed

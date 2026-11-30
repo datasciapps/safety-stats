@@ -78,7 +78,7 @@ multiplicity:
   families:
     - {id: displayed, purpose: simultaneous_intervals, method: bonferroni, alpha: 0.05}
     - {id: direct_means, purpose: simultaneous_intervals, method: bonferroni, alpha: 0.1}
-    - {id: gate, purpose: all_mandatory, method: intersection_union, alpha: 0.05}
+    - {id: gate, purpose: all_mandatory, method: intersection_union, alpha: 0.1}
 claims:
   - {id: all_mean, title: All, cohort: candidate, group: all, measure: mean, family: gate,
      acceptable_upper: 0.3, unacceptable_lower: 0.6}

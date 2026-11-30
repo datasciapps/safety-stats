@@ -42,6 +42,13 @@ from tests.page_script import node_or_skip, run_page
 from tests.report_rendering import rendering_differences
 from tests.template_functions import function_source
 
+# The direct-mean intervals of _write_inputs spend the whole of `direct_means`, so a comparison
+# takes its alpha from a family of its own (#11).
+_COMPARED_FAMILY = (
+    "  families:\n"
+    "    - {id: compared, purpose: simultaneous_intervals, method: bonferroni, alpha: 0.05}\n"
+)
+
 
 def _write_inputs(tmp_path: Path) -> Path:
     (tmp_path / "design.csv").write_text(
@@ -2806,7 +2813,7 @@ def test_paired_and_clustered_comparison_outputs(
         "groups:\n",
     )
     plan_text = plan_text.replace(
-        "multiplicity:\n",
+        "multiplicity:\n  families:\n",
         "comparisons:\n"
         "  - id: candidate_vs_baseline\n"
         "    candidate: candidate\n"
@@ -2814,7 +2821,7 @@ def test_paired_and_clustered_comparison_outputs(
         "    group: cyber\n"
         "    measure: mean\n"
         "    method: weighted_empirical_bernstein\n"
-        "    family: direct_means\n"
+        "    family: compared\n"
         "    independence:\n"
         "      primary: rollout\n"
         "    pair_key: [prompt_id, epoch]\n"
@@ -2822,7 +2829,7 @@ def test_paired_and_clustered_comparison_outputs(
         "    cluster_key: question_id\n"
         "    bootstrap_replicates: 100\n"
         "    bootstrap_seed: 7\n"
-        "multiplicity:\n",
+        "multiplicity:\n" + _COMPARED_FAMILY,
     )
     plan_path.write_text(plan_text, encoding="utf-8")
 
@@ -2881,7 +2888,7 @@ def test_unscored_pairs_are_bounded_instead_of_breaking_the_pairing(
         "groups:\n",
     )
     plan_text = plan_text.replace(
-        "multiplicity:\n",
+        "multiplicity:\n  families:\n",
         "comparisons:\n"
         "  - id: candidate_vs_baseline\n"
         "    candidate: candidate\n"
@@ -2889,7 +2896,7 @@ def test_unscored_pairs_are_bounded_instead_of_breaking_the_pairing(
         "    group: cyber\n"
         "    measure: mean\n"
         "    method: weighted_empirical_bernstein\n"
-        "    family: direct_means\n"
+        "    family: compared\n"
         "    independence:\n"
         "      primary: rollout\n"
         "    pair_key: [prompt_id, epoch]\n"
@@ -2897,7 +2904,7 @@ def test_unscored_pairs_are_bounded_instead_of_breaking_the_pairing(
         "    cluster_key: question_id\n"
         "    bootstrap_replicates: 100\n"
         "    bootstrap_seed: 7\n"
-        "multiplicity:\n",
+        "multiplicity:\n" + _COMPARED_FAMILY,
     )
     plan_path.write_text(plan_text, encoding="utf-8")
     plan = load_plan(plan_path)
@@ -2986,7 +2993,7 @@ def test_a_pair_missing_from_one_arm_still_breaks_the_pairing(
         "groups:\n",
     )
     plan_text = plan_text.replace(
-        "multiplicity:\n",
+        "multiplicity:\n  families:\n",
         "comparisons:\n"
         "  - id: candidate_vs_baseline\n"
         "    candidate: candidate\n"
@@ -2994,12 +3001,12 @@ def test_a_pair_missing_from_one_arm_still_breaks_the_pairing(
         "    group: cyber\n"
         "    measure: mean\n"
         "    method: weighted_empirical_bernstein\n"
-        "    family: direct_means\n"
+        "    family: compared\n"
         "    independence:\n"
         "      primary: rollout\n"
         "    pair_key: [prompt_id, epoch]\n"
         "    diagnostic_methods: [exact_mcnemar]\n"
-        "multiplicity:\n",
+        "multiplicity:\n" + _COMPARED_FAMILY,
     )
     plan_path.write_text(plan_text, encoding="utf-8")
 
@@ -3051,7 +3058,7 @@ def test_too_many_unscored_pairs_withhold_only_the_newcombe_diagnostic(
         "groups:\n",
     )
     plan_text = plan_text.replace(
-        "multiplicity:\n",
+        "multiplicity:\n  families:\n",
         "comparisons:\n"
         "  - id: candidate_vs_baseline\n"
         "    candidate: candidate\n"
@@ -3059,7 +3066,7 @@ def test_too_many_unscored_pairs_withhold_only_the_newcombe_diagnostic(
         "    group: cyber\n"
         "    measure: mean\n"
         "    method: weighted_empirical_bernstein\n"
-        "    family: direct_means\n"
+        "    family: compared\n"
         "    independence:\n"
         "      primary: rollout\n"
         "    pair_key: [prompt_id, epoch]\n"
@@ -3067,7 +3074,7 @@ def test_too_many_unscored_pairs_withhold_only_the_newcombe_diagnostic(
         "    cluster_key: question_id\n"
         "    bootstrap_replicates: 100\n"
         "    bootstrap_seed: 7\n"
-        "multiplicity:\n",
+        "multiplicity:\n" + _COMPARED_FAMILY,
     )
     plan_path.write_text(plan_text, encoding="utf-8")
     plan = load_plan(plan_path)

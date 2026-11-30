@@ -56,7 +56,12 @@ class InclusionDesign:
 
 @dataclass(frozen=True)
 class DesignBasedBounds:
-    """Finite-sample bounds for a frame mean estimated from a probability sample."""
+    """Finite-sample bounds for a frame mean estimated from a probability sample.
+
+    ``estimate`` and the completion estimates are clipped to ``[0, 1]``, where the frame mean
+    lies. The estimators are unbiased but unbounded, and ``estimate_clipped`` says whether one
+    of them fell outside. The bounds are unaffected.
+    """
 
     estimate: float
     lower: float
@@ -72,6 +77,14 @@ class DesignBasedBounds:
     alpha_upper: float
     method: str
     estimator: str = "horvitz_thompson"
+    estimate_clipped: bool = False
+
+
+def _within_unit_interval(*values: float) -> tuple[list[float], bool]:
+    """``values`` clipped to ``[0, 1]``, and whether any was outside it (#14)."""
+
+    clipped = [min(1.0, max(0.0, value)) for value in values]
+    return clipped, clipped != list(values)
 
 
 def horvitz_thompson_mean_bounds(
@@ -139,12 +152,17 @@ def horvitz_thompson_mean_bounds(
         alpha_upper=alpha_upper,
         independence_profile="frame_item",
     )
+    (estimate, completion_lower, completion_upper), clipped = _within_unit_interval(
+        float(np.dot(coefficients, np.where(sampled, lower_rates, 0.0))),
+        inflation * bounds.completion_estimate_lower,
+        inflation * bounds.completion_estimate_upper,
+    )
     return DesignBasedBounds(
-        estimate=float(np.dot(coefficients, np.where(sampled, lower_rates, 0.0))),
+        estimate=estimate,
         lower=max(0.0, min(1.0, inflation * bounds.lower)),
         upper=min(1.0, inflation * bounds.upper),
-        completion_estimate_lower=inflation * bounds.completion_estimate_lower,
-        completion_estimate_upper=inflation * bounds.completion_estimate_upper,
+        completion_estimate_lower=completion_lower,
+        completion_estimate_upper=completion_upper,
         inflation=inflation,
         maximum_weight=float(np.max(normalized)),
         effective_sample_size=bounds.effective_sample_size,
@@ -153,6 +171,7 @@ def horvitz_thompson_mean_bounds(
         alpha_lower=alpha_lower,
         alpha_upper=alpha_upper,
         method=method,
+        estimate_clipped=clipped,
     )
 
 
@@ -233,6 +252,8 @@ def fixed_size_mean_bounds(
     stratum. Each drawn item therefore carries the deterministic coefficient
     ``N_h A_h / n_h``, and those coefficients sum to ``K = sum_h N_h A_h`` regardless of
     which items were drawn. Normalising by ``K`` gives an ordinary bounded weighted mean.
+    Every stratum with target weight must draw at least one item; one that draws none raises
+    ``ValueError``, since nothing estimates its share of the target.
 
     Validity rests on Hoeffding's reduction (1963, Theorem 4): a convex function of a
     without-replacement sum is dominated in expectation by the same function of a
@@ -273,6 +294,14 @@ def fixed_size_mean_bounds(
     sizes = np.bincount(strata, minlength=len(draws))
     peak = np.zeros(len(draws), dtype=float)
     np.maximum.at(peak, strata, weights)
+    # A stratum with target weight and no draw has no estimate of its share of the target.
+    # Left out, the bound covered only the drawn strata's share (#13).
+    undrawn = np.flatnonzero((peak > 0) & (draws == 0))
+    if len(undrawn):
+        raise ValueError(
+            f"strata {undrawn.tolist()} carry target weight but drew no frame item, so their "
+            "share of the target cannot be estimated"
+        )
 
     coefficients: list[float] = []
     values_lower: list[float] = []
@@ -299,12 +328,17 @@ def fixed_size_mean_bounds(
         alpha_upper=alpha_upper,
         independence_profile="frame_item",
     )
+    (estimate, completion_lower, completion_upper), clipped = _within_unit_interval(
+        float(np.dot(coefficient_array, values_lower)),
+        inflation * bounds.completion_estimate_lower,
+        inflation * bounds.completion_estimate_upper,
+    )
     return DesignBasedBounds(
-        estimate=float(np.dot(coefficient_array, values_lower)),
+        estimate=estimate,
         lower=max(0.0, min(1.0, inflation * bounds.lower)),
         upper=min(1.0, inflation * bounds.upper),
-        completion_estimate_lower=inflation * bounds.completion_estimate_lower,
-        completion_estimate_upper=inflation * bounds.completion_estimate_upper,
+        completion_estimate_lower=completion_lower,
+        completion_estimate_upper=completion_upper,
         inflation=inflation,
         maximum_weight=float(np.max(normalized)),
         effective_sample_size=bounds.effective_sample_size,
@@ -314,4 +348,5 @@ def fixed_size_mean_bounds(
         alpha_upper=alpha_upper,
         method=method,
         estimator="stratified_without_replacement",
+        estimate_clipped=clipped,
     )

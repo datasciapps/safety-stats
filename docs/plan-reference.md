@@ -360,9 +360,12 @@ that hold rollouts a plan policy classified do not.
 Threshold claims whose evidence carries a validated correction are decided from the corrected
 bounds; an `assumed` correction never affects a claim. One calibration is estimated per cohort
 by exact Clopper-Pearson bounds within each judge stratum. The corrected interval's coverage is
-the union of three budgets: its own family's, the judge family's, and that of the bound on its
+the union of three budgets: the chance that the interval it corrects misses, the judge family's,
+and that of the bound on its
 [unclassified share](judge-misclassification.md#unclassified-rollouts). The last is a quarter
-of the calibration's share of the judge family budget, and is spent on top of it; a row that
+of the calibration's share of the judge family budget, and is spent on top of it. The first is
+its family's `alpha` in two-sided mode and twice that with `coverage_mode: per_direction`, where
+each endpoint spends the whole `alpha`. A row that
 needs no share bound, such as one holding rollouts a plan policy classified under a policy
 whose bounds complete the unclassified ones, spends none. A plan
 declares one mode: `assumed`, `validated` or `transported` (below).
@@ -1358,6 +1361,14 @@ Families specify `purpose`, `method`, and `alpha`. Supported method names are:
 
 The simultaneous prompt-bound family must use a Bonferroni method in v1.
 
+A family serves one section. `outputs.prompt_bounds`, `outputs.direct_mean_intervals`,
+`outputs.anytime_bounds`, `inputs.judge_calibration` and the comparisons each spend the whole
+`alpha` of the family they name, and each states that family's coverage for its own intervals
+alone. Two of them in one family would spend its `alpha` twice, so such a plan is refused
+(`PLAN_INVALID_MULTIPLICITY`). Comparisons and comparison sets count as one section: the
+simultaneous comparisons of a family are calibrated together. Claims under `claims` may share a
+family with any section, since each claim takes the family's whole `alpha` by design.
+
 ## `claims`
 
 A group-risk claim names cohort, group, and measure. A comparison claim names only its comparison.
@@ -1376,6 +1387,22 @@ claims:
 ```
 
 `acceptable_upper` must be lower than `unacceptable_lower`.
+
+A claim states its family's `alpha` as its error budget, but is decided on an interval of
+another family: its comparison's, the direct-mean intervals' where its group and measure have
+one, or the prompt bounds', from which the interval is propagated otherwise or where the direct
+interval cannot be computed. The claim's `alpha` must be at least the chance that an endpoint
+of those intervals misses in the direction it decides:
+
+| Interval | `two_sided` | `per_direction` |
+|---|---|---|
+| raw endpoint | half the family's `alpha` | the family's `alpha` |
+| projected onto the hierarchy region (`hierarchy_nodes: true`, `hierarchy_region: linear_program`) | the family's `alpha` | twice the family's `alpha` |
+
+A projected endpoint misses whenever any raw endpoint of the region does, so it keeps only the
+joint level. A plan whose claim states less is refused (`PLAN_INVALID_MULTIPLICITY`). A
+`noisy_valid_test` claim states the `alpha` its test spends, taken from the interval itself,
+and is not checked this way.
 
 A [decision policy](decision-policy.md) (experimental) can set or revise the thresholds of
 `corrected_interval` claims outside the plan, after the run if need be, without changing the
