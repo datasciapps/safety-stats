@@ -263,6 +263,12 @@ as a schema version's defaults, must not count as written: set it with `object._
   (coverage and direction), and a reference.
 - **Docs ship with the change.** A user-facing change updates the relevant guide in the same
   pull request, and `docs/plan-reference.md` for new plan fields.
+- **Demo recordings.** The GIFs in `docs/media/demo/` come from `scripts/record_demo.py`, which
+  runs the demo's commands as the docs give them and draws each output in a light and a dark
+  theme. A change to what the demo prints records them again in the same pull request, with
+  `uv run --extra dev --with pillow python scripts/record_demo.py`, or with
+  `python scripts/record_demo.py` in a development environment that also has Pillow. Do not
+  remove an out-of-date recording instead.
 - **Version.** The version lives in four places: `pyproject.toml`,
   `src/safety_stats/version.py`, `docs/independence-profiles.md`, and `CITATION.cff`.
   `tests/test_repository_consistency.py` fails if they disagree.

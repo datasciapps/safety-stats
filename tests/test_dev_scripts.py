@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 import yaml
@@ -459,3 +460,61 @@ def test_the_slow_end_to_end_test_of_the_cases_is_marked(request: pytest.Fixture
     assert any(line.startswith("slow:") for line in request.config.getini("markers"))
     marks = getattr(test_compare_artifacts_cases_reach_the_paths_they_exist_for, "pytestmark", [])
     assert "slow" in {mark.name for mark in marks}
+
+
+@pytest.fixture
+def record_demo(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    return importlib.import_module("record_demo")
+
+
+def test_record_demo_types_the_commands_the_documentation_gives(record_demo: ModuleType) -> None:
+    """Each recorded command appears, line for line, in the README or the demo README."""
+    documentation = "\n".join(
+        (ROOT / name).read_text(encoding="utf-8")
+        for name in ("README.md", "examples/demo/README.md")
+    )
+    for recording in record_demo.RECORDINGS:
+        for step in recording.steps:
+            assert "\n".join(step.command) in documentation, step.command
+
+
+def test_record_demo_shows_the_run_directory_as_a_placeholder(
+    record_demo: ModuleType, tmp_path: Path
+) -> None:
+    output = (
+        f"\x1b[1mReport:\x1b[0m {tmp_path / 'reports' / 'demo'}   \r\n"
+        f"Index: {tmp_path}\\reports\\demo\\index.json\n\n\n"
+    )
+    assert record_demo.clean(output, tmp_path) == [
+        "Report: /path/to/safety-stats/reports/demo",
+        "Index: /path/to/safety-stats/reports/demo/index.json",
+    ]
+
+
+def test_record_demo_wraps_lines_at_the_terminal_width(record_demo: ModuleType) -> None:
+    rows = record_demo.wrap([("prompt", "$ "), ("command", "x" * 248)], columns=100)
+    assert [sum(len(text) for _, text in row) for row in rows] == [100, 100, 50]
+    assert rows[0][0] == ("prompt", "$ ")
+    assert rows[2] == [("command", "x" * 50)]
+    assert record_demo.wrap([]) == [[]]
+
+
+def test_record_demo_types_each_command_and_ends_on_the_whole_output(
+    record_demo: ModuleType,
+) -> None:
+    """The last frame holds longest and shows the last rows printed, as a terminal scrolls."""
+    recording = record_demo.RECORDINGS[0]
+    outputs = [["first output"], [f"line {number}" for number in range(40)]]
+    frames = list(record_demo.screens(recording, outputs))
+
+    def texts(frame: Any) -> list[str]:
+        return ["".join(text for _, text in row) for row in frame.rows]
+
+    first = "$ " + recording.steps[0].command[0]
+    assert any(first in texts(frame) for frame in frames)
+    last = frames[-1]
+    assert not last.cursor
+    assert last.duration == max(frame.duration for frame in frames)
+    assert len(last.rows) == record_demo.ROWS
+    assert texts(last)[-1] == "line 39"
