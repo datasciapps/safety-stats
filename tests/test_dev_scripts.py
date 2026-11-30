@@ -479,6 +479,28 @@ def test_record_demo_types_the_commands_the_documentation_gives(record_demo: Mod
             assert "\n".join(step.command) in documentation, step.command
 
 
+def test_record_demo_recordings_exist_in_both_themes_and_are_embedded(
+    record_demo: ModuleType,
+) -> None:
+    """The media folder holds exactly the recordings the script makes, and the docs show each."""
+    pages = (
+        "README.md",
+        "docs/getting-started.md",
+        "docs/quickstart.md",
+        "examples/demo/README.md",
+    )
+    embedded = "\n".join((ROOT / page).read_text(encoding="utf-8") for page in pages)
+    media = record_demo.MEDIA
+    made = sorted(
+        f"{theme.name}/{recording.name}.gif"
+        for recording in record_demo.RECORDINGS
+        for theme in record_demo.THEMES
+    )
+    assert sorted(path.relative_to(media).as_posix() for path in media.rglob("*.gif")) == made
+    for recording in record_demo.RECORDINGS:
+        assert f"media/demo/light/{recording.name}.gif" in embedded, recording.name
+
+
 def test_record_demo_shows_the_run_directory_as_a_placeholder(
     record_demo: ModuleType, tmp_path: Path
 ) -> None:
