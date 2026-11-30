@@ -55,7 +55,10 @@ pytest
 - **Numbers from before the move.** The project moved to this repository before its first
   release. Issue and pull request numbers up to #213, in the changelog, the documentation, the
   code and the commit history, refer to the tracker of the repository it was developed in,
-  which is not public. This repository's own numbers start at #1.
+  which is not public. This repository's own numbers start at #1. The issues of that tracker
+  that were still open are re-filed here, each naming its earlier number in its first line:
+  earlier #4, #7, #10, #20, #35, #61, #62, #66, #116, #117, #118, #126, #128, #134 and #171
+  are #16 to #30 here, in that order.
 - **Large or scope-changing work needs a short design note first.** That covers a new subsystem,
   removing a feature, or changing a default method. Open an issue that states the problem, the
   options, and the user impact. Scope decisions are made there, not by letting a branch drift.
