@@ -22,6 +22,8 @@ of an earlier demo run. It then prints the mean failure rate of each configurati
 per risk domain, and the candidate-minus-baseline difference. Open `reports/demo/report.html` for
 the interactive report.
 
+![The numbers the demo prints at the end](../../docs/media/demo/light/4-results.gif)
+
 ## The same steps, one at a time
 
 ```bash
@@ -36,10 +38,17 @@ safety-stats analyze --plan examples/demo/plan.yaml \
 python examples/demo/show_results.py reports/demo
 ```
 
+![Validating and analyzing the demo logs](../../docs/media/demo/light/3-analyze.gif)
+
 The name after `mockllm/` selects the simulated configuration. Start from an empty `logs/demo`:
 `validate` reports logs left there by an earlier run as `ROLLOUT_EXCESS`, and the data integrity
 becomes invalid. `analyze` refuses to write into a
 directory that is not empty, so delete `reports/demo` first or choose another output directory.
+
+The recordings here and in [Getting started](../../docs/getting-started.md) come from one run of
+these commands, made by [`scripts/record_demo.py`](../../scripts/record_demo.py). `analyze` prints
+the report's absolute path; the recording shows `/path/to/safety-stats` in place of the directory
+it ran in.
 
 ## Where the plan comes from
 

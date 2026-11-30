@@ -117,8 +117,8 @@ If `analyze` or `validate` fails with `FileNotFoundError` on a path that has no 
 for example `\Users\...\logs\....eval`, the logs are on a different drive from the
 directory the command runs in. inspect-ai drops the drive letter when it reads local logs on
 Windows, so it looks for them on the current drive. Run the command from the drive that holds
-the logs, or keep the logs on the same drive. This is tracked as issue
-#35 of the project's earlier tracker.
+the logs, or keep the logs on the same drive. This is tracked as issue #20 (#35 of the
+project's earlier tracker).
 
 ### The selected score is absent
 
