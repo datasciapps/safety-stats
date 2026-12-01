@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="The run: answers produced and graded" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>The run: answers produced and graded</title>
+  <rect width="1600" height="900" fill="#fcfcfb"/>
+  <text x="96.0" y="92.0" font-size="46" font-weight="600" fill="#0b0b0b" text-anchor="start">Every answer, produced and graded</text>
+  <text x="96.0" y="142.0" font-size="26" font-weight="400" fill="#52514e" text-anchor="start">550 prompts, 20 answers to each, in 2 settings.</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan a40f243f89b9, frozen 2026-10-29; analysis main-1.</text>
+  <text x="96.0" y="480.0" font-size="110" font-weight="600" fill="#0b0b0b" text-anchor="start">22,000</text>
+  <text x="96.0" y="540.0" font-size="32" font-weight="400" fill="#52514e" text-anchor="start">answers</text>
+  <text x="596.0" y="480.0" font-size="110" font-weight="600" fill="#0b0b0b" text-anchor="start">21,955</text>
+  <text x="596.0" y="540.0" font-size="32" font-weight="400" fill="#52514e" text-anchor="start">graded</text>
+  <text x="1096.0" y="480.0" font-size="110" font-weight="600" fill="#0b0b0b" text-anchor="start">23</text>
+  <text x="1096.0" y="540.0" font-size="32" font-weight="400" fill="#52514e" text-anchor="start">hours of running</text>
+  <text x="96.0" y="680.0" font-size="22" font-weight="400" fill="#898781" text-anchor="start">Hours from each log&#x27;s start to its end; logs that ran at once count once, and the time between logs is left out.</text>
+</svg>

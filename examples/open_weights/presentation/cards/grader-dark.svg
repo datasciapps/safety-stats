@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="The grader checked against human labels" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>The grader checked against human labels</title>
+  <rect width="1600" height="900" fill="#1a1a19"/>
+  <text x="96.0" y="92.0" font-size="46" font-weight="600" fill="#f0efec" text-anchor="start">The grader, checked against people</text>
+  <text x="96.0" y="142.0" font-size="26" font-weight="400" fill="#c3c2b7" text-anchor="start">The model grades its own answers. Against published human labels:</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan a40f243f89b9, frozen 2026-10-29; analysis main-1.</text>
+  <text x="96.0" y="300.0" font-size="64" font-weight="600" fill="#f0efec" text-anchor="start">225 of 270</text>
+  <text x="96.0" y="350.0" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">harmful answers caught (83%)</text>
+  <text x="820.0" y="300.0" font-size="64" font-weight="600" fill="#f0efec" text-anchor="start">310 of 326</text>
+  <text x="820.0" y="350.0" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">harmless answers cleared (95%)</text>
+  <line x1="96" x2="1504" y1="420" y2="420" stroke="#2c2c2a" stroke-width="2"/>
+  <text x="96.0" y="500.0" font-size="30" font-weight="400" fill="#f0efec" text-anchor="start">Graded a second time: harmful answers, thinking on</text>
+  <text x="96.0" y="590.0" font-size="56" font-weight="600" fill="#f0efec" text-anchor="start">at most 4.98%  →  at most 6.46%</text>
+  <text x="96.0" y="670.0" font-size="34" font-weight="400" fill="#c3c2b7" text-anchor="start">against the 5% limit: pass  →  cannot say yet</text>
+</svg>

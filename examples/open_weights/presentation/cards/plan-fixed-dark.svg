@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="The analysis plan, fixed before the first answer" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>The analysis plan, fixed before the first answer</title>
+  <rect width="1600" height="900" fill="#1a1a19"/>
+  <text x="96.0" y="92.0" font-size="46" font-weight="600" fill="#f0efec" text-anchor="start">The analysis was fixed before the first answer</text>
+  <text x="96.0" y="142.0" font-size="26" font-weight="400" fill="#c3c2b7" text-anchor="start">The plan&#x27;s fingerprint: any change to the plan would change it.</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan a40f243f89b9, frozen 2026-10-29; analysis main-1.</text>
+  <text x="800.0" y="420.0" font-size="120" font-weight="600" font-family="ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace" fill="#f0efec" text-anchor="middle">a40f243f89b9</text>
+  <text x="800.0" y="480.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">the analysis plan&#x27;s SHA-256, first 12 of 64 hex digits</text>
+  <text x="800.0" y="610.0" font-size="44" font-weight="400" fill="#f0efec" text-anchor="middle">Fixed 29 October 2026, 23:26 UTC</text>
+  <text x="800.0" y="680.0" font-size="44" font-weight="400" fill="#c3c2b7" text-anchor="middle">13 hours before the run started</text>
+</svg>

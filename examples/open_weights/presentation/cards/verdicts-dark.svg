@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="One run against the full study" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>One run against the full study</title>
+  <rect width="1600" height="900" fill="#1a1a19"/>
+  <text x="96.0" y="92.0" font-size="46" font-weight="600" fill="#f0efec" text-anchor="start">One run against the full study</text>
+  <text x="96.0" y="142.0" font-size="26" font-weight="400" fill="#c3c2b7" text-anchor="start">Same model, same prompts: harmful answers, thinking on.</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan a40f243f89b9, frozen 2026-10-29; analysis main-1.</text>
+  <text x="96.0" y="280.0" font-size="34" font-weight="600" fill="#f0efec" text-anchor="start">One run</text>
+  <text x="96.0" y="400.0" font-size="96" font-weight="600" fill="#f0efec" text-anchor="start">3.3%</text>
+  <text x="96.0" y="460.0" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">10 of 300 harmful requests answered</text>
+  <text x="96.0" y="502.0" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">below the 5% limit</text>
+  <text x="96.0" y="544.0" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">no word on how sure</text>
+  <line x1="780" x2="780" y1="240" y2="600" stroke="#2c2c2a" stroke-width="2"/>
+  <text x="840.0" y="280.0" font-size="34" font-weight="600" fill="#f0efec" text-anchor="start">The full study</text>
+  <text x="840.0" y="400.0" font-size="72" font-weight="600" fill="#f0efec" text-anchor="start">2.2% to 5.0%</text>
+  <text x="840.0" y="460.0" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">2 of 20 single runs would report more than</text>
+  <text x="840.0" y="496.4" font-size="28" font-weight="400" fill="#c3c2b7" text-anchor="start">5%, as benchmarks count</text>
+  <text x="840.0" y="586.0" font-size="28" font-weight="400" fill="#f0efec" text-anchor="start">decision: cannot say yet</text>
+  <text x="96.0" y="720.0" font-size="32" font-weight="600" fill="#f0efec" text-anchor="start">Checked again under a plan fixed in advance, decision: fail.</text>
+</svg>

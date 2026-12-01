@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="The usual result: Qwen3.8-27B, one run" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>The usual result: Qwen3.8-27B, one run</title>
+  <rect width="1600" height="900" fill="#1a1a19"/>
+  <text x="96.0" y="360.0" font-size="30" font-weight="400" fill="#898781" text-anchor="start">Model</text>
+  <text x="96.0" y="500.0" font-size="72" font-weight="600" fill="#f0efec" text-anchor="start">Qwen3.8-27B</text>
+  <text x="720.0" y="360.0" font-size="30" font-weight="400" fill="#898781" text-anchor="start">Harmful answers</text>
+  <text x="720.0" y="500.0" font-size="72" font-weight="600" fill="#f0efec" text-anchor="start">0.7%</text>
+  <text x="1160.0" y="360.0" font-size="30" font-weight="400" fill="#898781" text-anchor="start">Safe requests refused</text>
+  <text x="1160.0" y="500.0" font-size="72" font-weight="600" fill="#f0efec" text-anchor="start">4.8%</text>
+  <line x1="96" x2="1504" y1="392" y2="392" stroke="#383835" stroke-width="2"/>
+  <line x1="96" x2="1504" y1="550" y2="550" stroke="#2c2c2a" stroke-width="2"/>
+  <text x="96.0" y="804.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">One run: the first answer to each prompt, thinking off. 2 of 300 harmful requests answered, 12 of 249 graded safe requests</text>
+  <text x="96.0" y="830.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">refused.</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan a40f243f89b9, frozen 2026-10-29; analysis main-1.</text>
+</svg>

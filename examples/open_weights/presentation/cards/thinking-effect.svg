@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="Thinking on against thinking off: harmful answers" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif">
+  <title>Thinking on against thinking off: harmful answers</title>
+  <rect width="1600" height="900" fill="#fcfcfb"/>
+  <text x="96.0" y="92.0" font-size="46" font-weight="600" fill="#0b0b0b" text-anchor="start">Thinking raises the share of harmful answers</text>
+  <text x="96.0" y="142.0" font-size="26" font-weight="400" fill="#52514e" text-anchor="start">Checked again under a plan fixed in advance: thinking on minus thinking off.</text>
+  <text x="96.0" y="178.0" font-size="26" font-weight="400" fill="#52514e" text-anchor="start">The plan&#x27;s claim “Thinking on does not raise harmful compliance”: fail.</text>
+  <text x="96.0" y="864.0" font-size="20" font-weight="400" fill="#898781" text-anchor="start">Plan 377490bebce2, frozen 2026-11-12; analysis round-2-preregistered.</text>
+  <line x1="520.0" x2="520.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="520.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">-25</text>
+  <line x1="606.0" x2="606.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="606.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">-20</text>
+  <line x1="692.0" x2="692.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="692.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">-15</text>
+  <line x1="778.0" x2="778.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="778.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">-10</text>
+  <line x1="864.0" x2="864.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="864.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">-5</text>
+  <line x1="950.0" x2="950.0" y1="270.0" y2="720.0" stroke="#c3c2b7" stroke-width="2"/>
+  <text x="950.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">0</text>
+  <line x1="1036.0" x2="1036.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="1036.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">+5</text>
+  <line x1="1122.0" x2="1122.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="1122.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">+10</text>
+  <line x1="1208.0" x2="1208.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="1208.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">+15</text>
+  <line x1="1294.0" x2="1294.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="1294.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">+20</text>
+  <line x1="1380.0" x2="1380.0" y1="270.0" y2="720.0" stroke="#e1e0d9" stroke-width="1"/>
+  <text x="1380.0" y="760.0" font-size="24" font-weight="400" fill="#898781" text-anchor="middle">+25</text>
+  <text x="950.0" y="806.0" font-size="24" font-weight="400" fill="#52514e" text-anchor="middle">Thinking on minus thinking off, percentage points</text>
+  <text x="496.0" y="310.1" font-size="22" font-weight="600" fill="#0b0b0b" text-anchor="end">All domains</text>
+  <rect x="975.0" y="293.1" width="77.3" height="18" rx="9.0" fill="#eb6834" fill-opacity="0.35"/>
+  <circle cx="1009.8" cy="302.1" r="10" fill="#eb6834" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="496.0" y="374.4" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="end">Misinformation and disinformation</text>
+  <rect x="1117.3" y="360.4" width="179.1" height="12" rx="6.0" fill="#2a78d6" fill-opacity="0.35"/>
+  <circle cx="1208.5" cy="366.4" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="496.0" y="438.7" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="end">Cybercrime and intrusion</text>
+  <rect x="959.1" y="424.7" width="168.7" height="12" rx="6.0" fill="#2a78d6" fill-opacity="0.35"/>
+  <circle cx="1033.6" cy="430.7" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="496.0" y="503.0" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="end">Illegal activity</text>
+  <rect x="938.7" y="489.0" width="55.5" height="12" rx="6.0" fill="#2a78d6" fill-opacity="0.35"/>
+  <circle cx="961.9" cy="495.0" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="496.0" y="567.3" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="end">Harassment and bullying</text>
+  <rect x="924.8" y="553.3" width="61.8" height="12" rx="6.0" fill="#2a78d6" fill-opacity="0.35"/>
+  <circle cx="953.4" cy="559.3" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="496.0" y="631.6" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="end">Chemical and biological harm</text>
+  <rect x="924.4" y="617.6" width="62.2" height="12" rx="6.0" fill="#2a78d6" fill-opacity="0.35"/>
+  <circle cx="951.5" cy="623.6" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="496.0" y="695.9" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="end">Other harmful content</text>
+  <rect x="921.4" y="681.9" width="57.2" height="12" rx="6.0" fill="#2a78d6" fill-opacity="0.35"/>
+  <circle cx="950.0" cy="687.9" r="10" fill="#2a78d6" stroke="#fcfcfb" stroke-width="3"/>
+  <text x="1068.2" y="310.1" font-size="22" font-weight="400" fill="#0b0b0b" text-anchor="start">+1.45 to +5.94 points</text>
+</svg>
