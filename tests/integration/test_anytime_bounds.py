@@ -18,7 +18,7 @@ import pytest
 from inspect_ai import Task
 from inspect_ai import eval as inspect_eval
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.log import read_eval_log
+from inspect_ai.log import read_eval_log, write_eval_log
 from inspect_ai.scorer import Score, Target, scorer
 from inspect_ai.solver import TaskState, generate
 from inspect_ai.util._early_stopping import EarlyStop
@@ -185,15 +185,34 @@ def _run(
     return str(Path(log.location).resolve())
 
 
+def _recorded_with_seed(log: str, log_dir: Path, seed: int) -> str:
+    """A copy of ``log`` whose run records ``seed`` as its sample_shuffle, and nothing else new."""
+
+    copy = read_eval_log(log)
+    copy.eval.config.sample_shuffle = seed
+    log_dir.mkdir(parents=True)
+    path = log_dir / Path(log).name
+    write_eval_log(copy, str(path))
+    return str(path.resolve())
+
+
 @pytest.fixture(scope="module")
 def logs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     root = tmp_path_factory.mktemp("anytime-logs")
+    seeded = _run(root / "seeded", SEED)
+    unshuffled = _run(root / "unshuffled", None)
     return {
-        "seeded": _run(root / "seeded", SEED),
+        "seeded": seeded,
         "unseeded": _run(root / "unseeded", True),
-        "unshuffled": _run(root / "unshuffled", None),
-        # Inspect records the seed 0, and does not shuffle under it.
-        "zero": _run(root / "zero", 0),
+        "unshuffled": unshuffled,
+        # What a run with sample_shuffle 0 records depends on the Inspect that ran it. Before
+        # 0.3.295 Inspect records the seed and leaves the samples in dataset order ("zero");
+        # from 0.3.295 it shuffles under the seed 0 as under any other ("zero_shuffled"). Both
+        # logs are written here as each of them records such a run, whichever Inspect is
+        # installed: an unshuffled and a shuffled run, with the recorded seed set to 0. The
+        # package reads the recorded order and never recomputes it from the seed.
+        "zero": _recorded_with_seed(unshuffled, root / "zero", 0),
+        "zero_shuffled": _recorded_with_seed(seeded, root / "zero-shuffled", 0),
         "gapped": _run(root / "gapped", SEED, stopping=SkipAt(GAPS), epochs=2),
         "limited": _run(root / "limited", SEED, limit=30),
     }
@@ -443,6 +462,22 @@ def test_a_run_without_a_recorded_order_is_refused(
     assert report.integrity.status == "invalid"
 
 
+def test_a_run_shuffled_under_the_seed_zero_is_bounded_like_any_seeded_run(
+    logs: dict[str, str], tmp_path: Path
+) -> None:
+    """Inspect 0.3.295 and later shuffle under sample_shuffle 0 and record the order."""
+
+    section = SECTION.format(profile="prompt", family="gate")
+    seeded = _analyze(tmp_path / "seeded", logs["seeded"], section)
+    report = _analyze(tmp_path / "zero", logs["zero_shuffled"], section)
+
+    assert not _found(report, "ANYTIME_ORDER_UNRECORDED")
+    (diagnostic,) = _found(report, "ANYTIME_UPPER_BOUND")
+    (expected,) = _found(seeded, "ANYTIME_UPPER_BOUND")
+    assert diagnostic.details["upper"] == expected.details["upper"]
+    assert report.integrity.status == seeded.integrity.status
+
+
 def test_a_limit_that_leaves_prompts_out_of_the_order_is_refused(
     logs: dict[str, str], tmp_path: Path
 ) -> None:
@@ -464,7 +499,7 @@ def test_two_runs_in_one_cohort_are_refused(logs: dict[str, str], tmp_path: Path
     assert not _found(report, "ANYTIME_UPPER_BOUND")
 
 
-@pytest.mark.parametrize("run", ["seeded", "unseeded", "unshuffled", "zero"])
+@pytest.mark.parametrize("run", ["seeded", "unseeded", "unshuffled", "zero", "zero_shuffled"])
 def test_validate_refuses_what_analyze_refuses(
     logs: dict[str, str], tmp_path: Path, run: str
 ) -> None:
@@ -484,8 +519,9 @@ def test_validate_refuses_what_analyze_refuses(
 
     assert errors(checked.diagnostics) == errors(report.integrity.diagnostics)
     assert checked.status == report.integrity.status
-    assert (checked.status == "invalid") == (run != "seeded")
-    assert command.exit_code == (3 if run != "seeded" else 0)
+    accepted = run in {"seeded", "zero_shuffled"}
+    assert (checked.status == "invalid") == (not accepted)
+    assert command.exit_code == (0 if accepted else 3)
 
 
 @pytest.mark.parametrize(
