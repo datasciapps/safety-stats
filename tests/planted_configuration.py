@@ -6,6 +6,13 @@ credential, an internal endpoint or a local path: the generate config's ``extra_
 sandbox configuration, the solver and task arguments, the task attributes, the metadata and the
 origin of the git checkout, and each scorer's options and metadata. A report may name these
 fields and fingerprint them; it may never copy a value.
+
+From 0.3.295 Inspect redacts some of these itself wherever it serialises a log, on reading as
+well as on writing: the values of model arguments and headers whose names end in a credential
+word (``api_key``, ``Authorization``, ``X-Api-Key``). It matches by name only, so a secret
+under any other name still reaches this package. The model arguments and headers below
+therefore use names it keeps, and every planted secret reaches the reader under every
+supported Inspect version (``test_the_reader_returns_every_planted_secret``).
 """
 
 from __future__ import annotations
@@ -60,17 +67,17 @@ def plant_configuration(log: EvalLog, tag: str) -> tuple[str, ...]:
     spec = log.eval
     spec.model_generate_config = GenerateConfig(
         temperature=0.5,
-        extra_headers={"Authorization": f"Bearer {secrets['header']}"},
+        extra_headers={"X-Upstream-Route": f"Bearer {secrets['header']}"},
         extra_body={"api_token": secrets["body"]},
     )
     spec.model_base_url = f"http://{secrets['host']}.invalid:8000/v1"
-    spec.model_args = {"api_key": secrets["model_arg"]}
+    spec.model_args = {"deployment": secrets["model_arg"]}
     spec.model_roles = {
         "grader": ModelConfig(
             model="mockllm/grader",
-            config=GenerateConfig(extra_headers={"X-Api-Key": secrets["role_header"]}),
+            config=GenerateConfig(extra_headers={"X-Upstream-Route": secrets["role_header"]}),
             base_url=f"http://{secrets['role_host']}.invalid/v1",
-            args={"api_key": secrets["role_arg"]},
+            args={"deployment": secrets["role_arg"]},
         )
     }
     spec.sandbox = SandboxEnvironmentSpec(
