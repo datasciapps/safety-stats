@@ -14,6 +14,20 @@ also work on their own, on counts from anywhere, without Inspect installed.
 
 It is designed for hand-curated safety evaluations in which prompts, questions, tasks, groups, weights, thresholds, and rollout counts are fixed in advance. It quantifies stochastic rollout uncertainty without pretending that benchmark prompts are IID samples from a population.
 
+## Start here
+
+New users should begin with [Getting started](https://github.com/datasciapps/safety-stats/blob/main/docs/getting-started.md), which goes from
+installation to the analysis of your own evaluation. Its demo needs no API key and finishes in
+about half a minute:
+
+```bash
+python examples/demo/run_demo.py
+```
+
+![Headline results of the demo](https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/light/4-results.gif)
+
+The other guides and the examples are listed under [Documentation](#documentation).
+
 ## What it is for
 
 Three questions bring people to the package. Each has an example that runs without an API key.
@@ -86,20 +100,6 @@ make the tail measures narrow. The wrong answers are also the verdicts of a mode
 threshold check that others are to rely on registers the plan before the runs
 (`hash-plan --register`, then `analyze --registration-receipt`) and validates the judge, as
 [Judge misclassification](https://github.com/datasciapps/safety-stats/blob/main/docs/judge-misclassification.md) describes.
-
-## Start here
-
-New users should begin with [Getting started](https://github.com/datasciapps/safety-stats/blob/main/docs/getting-started.md), which goes from
-installation to the analysis of your own evaluation. Its demo needs no API key and finishes in
-about half a minute:
-
-```bash
-python examples/demo/run_demo.py
-```
-
-![Headline results of the demo](https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/light/4-results.gif)
-
-The other guides and the examples are listed under [Documentation](#documentation).
 
 ## Current capabilities
 
