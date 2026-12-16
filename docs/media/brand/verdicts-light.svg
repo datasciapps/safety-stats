@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" aria-labelledby="t d">
+  <title id="t">How safety-stats decides a threshold claim</title>
+  <desc id="d">Three confidence intervals for a failure rate against an acceptable and an unacceptable limit. An interval wholly below the acceptable limit passes, one wholly above the unacceptable limit fails, and any other interval is inconclusive, even when its point estimate is below the acceptable limit.</desc>
+  <rect x="309.9" y="52" width="104.2" height="208" fill="#F6F8FA"/>
+  <path d="M309.9 52V260M414.1 52V260" stroke="#59636E" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <path d="M168 260H556" stroke="#D1D9E0" stroke-width="1.5"/>
+  <path d="M550 254l8 6-8 6" fill="none" stroke="#D1D9E0" stroke-width="1.5"/>
+  <g fill="#59636E" font-size="14">
+    <text x="301.9" y="42" text-anchor="end">acceptable</text>
+    <text x="422.1" y="42">unacceptable</text>
+    <text x="168" y="284">0</text>
+    <text x="556" y="284" text-anchor="end">failure rate</text>
+  </g>
+  <text x="150" y="97" text-anchor="end" font-size="15" font-weight="700" letter-spacing="0.4" fill="#1A7F37">PASS</text>
+  <g stroke="#1A7F37" stroke-linecap="round" fill="none">
+    <path d="M194.6 92H276.4" stroke-width="4"/>
+    <path d="M194.6 83V101M276.4 83V101" stroke-width="4"/>
+  </g>
+  <circle cx="224.4" cy="92" r="7.5" fill="#1A7F37" stroke="#FFFFFF" stroke-width="2.4"/>
+  <text font-size="16" fill="#1F2328"><tspan x="580" y="87">The whole interval is below the</tspan><tspan x="580" y="109">acceptable limit.</tspan></text>
+  <text x="150" y="165" text-anchor="end" font-size="15" font-weight="700" letter-spacing="0.4" fill="#9A6700">INCONCLUSIVE</text>
+  <g stroke="#9A6700" stroke-linecap="round" fill="none">
+    <path d="M246.7 160H373.2" stroke-width="4"/>
+    <path d="M246.7 151V169M373.2 151V169" stroke-width="4"/>
+  </g>
+  <circle cx="287.6" cy="160" r="7.5" fill="#9A6700" stroke="#FFFFFF" stroke-width="2.4"/>
+  <text font-size="16" fill="#1F2328"><tspan x="580" y="155">The estimate looks fine, the interval</tspan><tspan x="580" y="177">does not. Run more rollouts.</tspan></text>
+  <text x="150" y="233" text-anchor="end" font-size="15" font-weight="700" letter-spacing="0.4" fill="#CF222E">FAIL</text>
+  <g stroke="#CF222E" stroke-linecap="round" fill="none">
+    <path d="M436.4 228H529.4" stroke-width="4"/>
+    <path d="M436.4 219V237M529.4 219V237" stroke-width="4"/>
+  </g>
+  <circle cx="481.0" cy="228" r="7.5" fill="#CF222E" stroke="#FFFFFF" stroke-width="2.4"/>
+  <text font-size="16" fill="#1F2328"><tspan x="580" y="223">The whole interval is above the</tspan><tspan x="580" y="245">unacceptable limit.</tspan></text>
+</svg>

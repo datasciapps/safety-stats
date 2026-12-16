@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="safety-stats">
+  <title>safety-stats</title>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="#0F172A"/>
+  <rect x="5" y="5" width="246" height="246" rx="55" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+  <path d="M128 35V221" stroke="#E2E8F0" stroke-opacity="0.85" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 16"/>
+  <g stroke="#34D399" stroke-linecap="round" fill="none">
+    <path d="M36 72H108" stroke-width="12"/>
+    <path d="M36 54V90M108 54V90" stroke-width="12"/>
+  </g>
+  <circle cx="64" cy="72" r="15" fill="#34D399"/>
+  <g stroke="#FBBF24" stroke-linecap="round" fill="none">
+    <path d="M66 128H192" stroke-width="12"/>
+    <path d="M66 110V146M192 110V146" stroke-width="12"/>
+  </g>
+  <circle cx="104" cy="128" r="15" fill="#FBBF24"/>
+  <g stroke="#FB7185" stroke-linecap="round" fill="none">
+    <path d="M148 184H220" stroke-width="12"/>
+    <path d="M148 166V202M220 166V202" stroke-width="12"/>
+  </g>
+  <circle cx="190" cy="184" r="15" fill="#FB7185"/>
+</svg>
