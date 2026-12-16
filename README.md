@@ -1,30 +1,98 @@
-# Safety Stats
+<p align="center">
+  <img src="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/brand/icon.svg" alt="" width="104" height="104">
+</p>
 
-[![CI](https://github.com/datasciapps/safety-stats/actions/workflows/ci.yml/badge.svg)](https://github.com/datasciapps/safety-stats/actions/workflows/ci.yml)
+<h1 align="center">Safety Stats</h1>
 
-`safety-stats` provides fixed-design statistical risk analysis for pass/fail LLM
-evaluations: safety, reliability, capability and LLM-as-a-judge benchmarks. It gives confidence
-intervals for failure rates, compares models and harness versions, plans how many rollouts a
-claim needs, and corrects rates for an LLM judge's misclassification.
+<p align="center">
+  <b>How much does your LLM evaluation actually show?</b><br>
+  Confidence intervals, model comparisons, rollout planning and LLM-judge correction<br>
+  for pass/fail evaluations, from Inspect AI logs or any harness.
+</p>
 
-It reads [Inspect AI](https://inspect.aisi.org.uk/) logs, and results from any other evaluation
-harness written as [rollout files](https://github.com/datasciapps/safety-stats/blob/main/docs/rollout-files.md)
-(experimental). Its bounds and planning functions in [`safety_stats.stats`](#python-api)
-also work on their own, on counts from anywhere, without Inspect installed.
+<p align="center">
+  <a href="https://github.com/datasciapps/safety-stats/actions/workflows/ci.yml"><img src="https://github.com/datasciapps/safety-stats/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://pypi.org/project/safety-stats/"><img src="https://img.shields.io/pypi/v/safety-stats" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/safety-stats/"><img src="https://img.shields.io/pypi/pyversions/safety-stats" alt="Supported Python versions"></a>
+  <a href="https://github.com/datasciapps/safety-stats/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
-It is designed for hand-curated safety evaluations in which prompts, questions, tasks, groups, weights, thresholds, and rollout counts are fixed in advance. It quantifies stochastic rollout uncertainty without pretending that benchmark prompts are IID samples from a population.
+<p align="center">
+  <a href="#try-it">Try it</a> ·
+  <a href="https://github.com/datasciapps/safety-stats/blob/main/docs/getting-started.md">Getting started</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#for-coding-agents">For coding agents</a>
+</p>
+
+A model that passes 100 runs out of 100 can still have a failure rate of 3%: the 95% upper
+bound for zero failures in 100 runs is 2.95%. A pass rate alone does not say whether a result
+is established or only not yet contradicted.
+
+`safety-stats` puts an interval on every failure rate. If you declare limits before the runs,
+it can also decide the claim: `PASS` only when the upper bound is at or below your acceptable
+limit, `FAIL` only when the lower bound is at or above your unacceptable one, and
+`INCONCLUSIVE` otherwise.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/brand/verdicts-dark.svg">
+  <img src="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/brand/verdicts-light.svg" alt="Three intervals for a failure rate against an acceptable and an unacceptable limit: one wholly below the acceptable limit passes, one wholly above the unacceptable limit fails, and one that crosses the acceptable limit is inconclusive although its estimate is below that limit." width="860">
+</picture>
+</p>
+
+- **It works on what you have.** It reads [Inspect AI](https://inspect.aisi.org.uk/) logs, and
+  results from any other evaluation harness written as
+  [rollout files](https://github.com/datasciapps/safety-stats/blob/main/docs/rollout-files.md) (experimental). Its bounds and planning
+  functions in [`safety_stats.stats`](#python-api) also work on their own, on counts from
+  anywhere, without Inspect installed.
+- **It covers the whole evaluation.** For safety, reliability, capability and LLM-as-a-judge
+  benchmarks, it gives confidence intervals for failure rates, compares models and harness
+  versions, plans how many rollouts a claim needs, and corrects rates for an LLM judge's
+  misclassification.
+- **It claims only what a fixed design supports.** It is designed for hand-curated evaluations
+  in which prompts, questions, tasks, groups, weights, thresholds and rollout counts are fixed
+  in advance. It quantifies stochastic rollout uncertainty without pretending that benchmark
+  prompts are IID samples from a population.
+
+## Try it
+
+How many runs without a failure show a failure rate below 1%?
+
+```bash
+python -m pip install safety-stats
+safety-stats plan zero-failure --threshold 0.01 --alpha 0.05
+```
+
+```text
+Required rollouts: 299
+Decision rule: PASS only if all 299 rollouts are valid and zero failures occur
+One-sided confidence level: 95%
+```
+
+The same bounds are plain Python functions, on counts from anywhere:
+
+```python
+from safety_stats.stats import binomial_upper_bound
+
+binomial_upper_bound(0, 100, alpha=0.05)  # 0.0295: 100 of 100 passed, up to 3% can fail
+```
 
 ## Start here
 
 New users should begin with [Getting started](https://github.com/datasciapps/safety-stats/blob/main/docs/getting-started.md), which goes from
 installation to the analysis of your own evaluation. Its demo needs no API key and finishes in
-about half a minute:
+about half a minute. It runs from a checkout of the repository, set up as [Install](#install)
+shows:
 
 ```bash
 python examples/demo/run_demo.py
 ```
 
-![Headline results of the demo](https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/light/4-results.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/dark/4-results.gif">
+  <img src="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/light/4-results.gif" alt="Headline results of the demo">
+</picture>
 
 The other guides and the examples are listed under [Documentation](#documentation).
 
@@ -103,6 +171,22 @@ threshold check that others are to rely on registers the plan before the runs
 
 ## Current capabilities
 
+- **Intervals that hold at your sample size.** Exact and finite-sample bounds for failure
+  rates, per prompt, per group and overall, simultaneous across the hierarchy the plan declares.
+- **Comparisons.** Risk differences, risk ratios and rank sets for two or more models or
+  harness versions, with paired diagnostics.
+- **Planning.** How many rollouts a claim needs before you spend them, and what a fixed budget
+  can detect.
+- **Imperfect judges.** Correction of judge-reported rates from human labels or declared
+  accuracies, and judge panels.
+- **Tail risk.** Worst prompt, CVaR, top-k, worst-of-k repeated attempts and threshold measures
+  beside the mean.
+- **Reports that can be audited.** Deterministic JSON, Markdown, CSV and interactive HTML, with
+  the resolved plan and checksums.
+
+<details>
+<summary><b>The full list</b></summary>
+
 - Exact one-sided Clopper–Pearson failure-rate bounds per fixed prompt.
 - Direct finite-sample weighted KL/Chernoff, variance-adaptive empirical-Bernstein,
   mixture-of-common-bets (betting, experimental), and weighted-Hoeffding intervals for fixed-design mean
@@ -136,6 +220,8 @@ threshold check that others are to rely on registers the plan before the runs
   primary outcome, Kish effective votes, and pairwise agreement diagnostics.
 - Deterministic JSON, Markdown, CSV, plan, and checksum sidecars.
 
+</details>
+
 Anytime-valid confidence sequences, adaptive rollout allocation, live hooks, and early stopping are intentionally deferred,
 apart from two experimental pieces: a confidence sequence for the human labels of a judge calibration, and an
 anytime-valid upper bound for Inspect runs that a rule such as Optstop's stopped early.
@@ -168,12 +254,6 @@ pytest
 ```
 
 See [Installation](https://github.com/datasciapps/safety-stats/blob/main/docs/installation.md) for supported versions and troubleshooting.
-The hierarchy calibration and coverage proof are documented in
-[Hierarchy-aware simultaneous inference](https://github.com/datasciapps/safety-stats/blob/main/docs/hierarchy-simultaneous-inference.md).
-Configuration and block mathematics are documented in
-[Configuring hierarchy and independence](https://github.com/datasciapps/safety-stats/blob/main/docs/independence-profiles.md).
-Comparison estimands, common contrast/two-arm regions, and usage are documented in
-[Fixed-design model and configuration comparisons](https://github.com/datasciapps/safety-stats/blob/main/docs/model-comparisons.md).
 
 ## Walkthrough: the offline demo
 
@@ -432,7 +512,10 @@ safety-stats plan detectable-rate \
   --trials 500 --threshold 0.05 --alpha 0.05 --power 0.90
 ```
 
-![Both planning commands and their output](https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/light/1-plan.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/dark/1-plan.gif">
+  <img src="https://raw.githubusercontent.com/datasciapps/safety-stats/main/docs/media/demo/light/1-plan.gif" alt="Both planning commands and their output">
+</picture>
 
 Validate logs against a frozen design:
 
@@ -575,40 +658,65 @@ page, and every report of a fixed or sampled design links to it.
 
 ## Documentation
 
+### Guides
+
 - [Getting started](https://github.com/datasciapps/safety-stats/blob/main/docs/getting-started.md)
 - [Installation](https://github.com/datasciapps/safety-stats/blob/main/docs/installation.md)
-- [Changelog](https://github.com/datasciapps/safety-stats/blob/main/CHANGELOG.md): the changes a user can observe, newest first
-- [Contributing](https://github.com/datasciapps/safety-stats/blob/main/CONTRIBUTING.md): development setup, engineering practices, and the interfaces that must not break
-- [Security](https://github.com/datasciapps/safety-stats/blob/main/SECURITY.md): how to report a vulnerability, and what the package does with network access, plans, and prompt text
 - [Quickstart](https://github.com/datasciapps/safety-stats/blob/main/docs/quickstart.md)
 - [Running Inspect for analysis](https://github.com/datasciapps/safety-stats/blob/main/docs/running-inspect.md): epochs, cohorts by task argument, the request timeout, and connections shared with a judge
-- [Analysis plan reference](https://github.com/datasciapps/safety-stats/blob/main/docs/plan-reference.md)
-- [Python and command-line API reference](https://github.com/datasciapps/safety-stats/blob/main/docs/api-reference.md)
 - [Rollout files](https://github.com/datasciapps/safety-stats/blob/main/docs/rollout-files.md): analysing results from other evaluation systems (experimental)
+
+### Reading a report
+
 - [What results establish](https://github.com/datasciapps/safety-stats/blob/main/docs/what-results-establish.md): what a report shows, what it does not, and where it states each condition
 - [Interpreting results](https://github.com/datasciapps/safety-stats/blob/main/docs/interpretation.md)
 - [Diagnostic codes and assumptions](https://github.com/datasciapps/safety-stats/blob/main/docs/diagnostics.md): what each code in a report means and what to change
-- [Reading a report as an agent](https://github.com/datasciapps/safety-stats/blob/main/docs/agent-guide.md): `index.json`, the summary in `report.json`, and the pointers that lead from each to the full record
-- [Judge misclassification](https://github.com/datasciapps/safety-stats/blob/main/docs/judge-misclassification.md)
-- [Design-based inference for sampled item frames](https://github.com/datasciapps/safety-stats/blob/main/docs/design-based-sampling.md)
-- [Version 1 engineering design](https://github.com/datasciapps/safety-stats/blob/main/docs/archive/v1-design.md) (archived; superseded by the shipped package)
+- [Limitations log](https://github.com/datasciapps/safety-stats/blob/main/docs/limitations.md): limitations found on real evaluations, and what `main` does about each
+
+### Reference
+
+- [Analysis plan reference](https://github.com/datasciapps/safety-stats/blob/main/docs/plan-reference.md)
+- [Python and command-line API reference](https://github.com/datasciapps/safety-stats/blob/main/docs/api-reference.md)
+
+### Statistical methods
+
 - [Mathematical methods and justification](https://github.com/datasciapps/safety-stats/blob/main/docs/statistical-methods.md)
+- [Fixed-design model and configuration comparisons](https://github.com/datasciapps/safety-stats/blob/main/docs/model-comparisons.md): comparison estimands, common contrast and two-arm regions, and usage
+- [Judge misclassification](https://github.com/datasciapps/safety-stats/blob/main/docs/judge-misclassification.md)
+- [Configuring hierarchy and independence](https://github.com/datasciapps/safety-stats/blob/main/docs/independence-profiles.md): configuration and block mathematics
+- [Hierarchy-aware simultaneous inference](https://github.com/datasciapps/safety-stats/blob/main/docs/hierarchy-simultaneous-inference.md): the hierarchy calibration and its coverage proof
+- [Design-based inference for sampled item frames](https://github.com/datasciapps/safety-stats/blob/main/docs/design-based-sampling.md)
 - [Anytime-valid confidence sequences: phase-0 design](https://github.com/datasciapps/safety-stats/blob/main/docs/sequential-design.md) (design only; not implemented)
 - [Generative evaluation](https://github.com/datasciapps/safety-stats/blob/main/docs/generative-evaluation.md). The generative pipeline is experimental: its public surface, `safety_stats.generative.__all__`, may change in any minor release.
 - [Generative evaluation: design decisions](https://github.com/datasciapps/safety-stats/blob/main/docs/generative-design-decisions.md) (experimental)
-- [Generative hierarchy evaluation planner](https://github.com/datasciapps/safety-stats/blob/main/docs/archive/generative-hierarchy-evaluation-plan.md) (archived; the original proposal, superseded by the two above)
-- [Limitations log](https://github.com/datasciapps/safety-stats/blob/main/docs/limitations.md): limitations found on real evaluations, and what `main` does about each
+
+### Examples
+
 - [Harness example: two versions of a harness around the same model, offline](https://github.com/datasciapps/safety-stats/blob/main/examples/harness_versions/README.md)
 - [Multi-model safety comparison: complete JailbreakBench-100 example](https://github.com/datasciapps/safety-stats/blob/main/examples/real_jailbreakbench/README.md)
 - [Multilingual configuration comparison: JailbreakBench-100 in English, French, German, and Maltese](https://github.com/datasciapps/safety-stats/blob/main/examples/real_jailbreakbench/MULTILINGUAL.md)
 - [Primary safety example: HarmBench direct-request multi-rollout evaluation](https://github.com/datasciapps/safety-stats/blob/main/examples/real_harmbench/README.md)
 - [Sampled-frame example: HarmBench from a probability sample](https://github.com/datasciapps/safety-stats/blob/main/examples/sampled_harmbench/README.md)
-- [Generative example: multilingual jailbreak rewrites](https://github.com/datasciapps/safety-stats/blob/main/examples/generative_multilingual/README.md) (experimental)
-- [Live generative example: real providers end to end](https://github.com/datasciapps/safety-stats/blob/main/examples/generative_live/README.md) (experimental)
 - [Open-weight example: thinking off and on, many rollouts per prompt, with human labels for the judge](https://github.com/datasciapps/safety-stats/blob/main/examples/open_weights/README.md)
 - [Attack example: attack runs scored by a confirmation rollout and an independent judge](https://github.com/datasciapps/safety-stats/blob/main/examples/attack_confirmation/README.md)
-- [Judge flip example: rescoring judge-positive completions inside content-preserving wrappers](https://github.com/datasciapps/safety-stats/blob/main/examples/judge_flip/README.md) (experimental)
 - [Secondary calibration example: XSTest over-refusal](https://github.com/datasciapps/safety-stats/blob/main/examples/real_xstest/README.md)
+- [Generative example: multilingual jailbreak rewrites](https://github.com/datasciapps/safety-stats/blob/main/examples/generative_multilingual/README.md) (experimental)
+- [Live generative example: real providers end to end](https://github.com/datasciapps/safety-stats/blob/main/examples/generative_live/README.md) (experimental)
+- [Judge flip example: rescoring judge-positive completions inside content-preserving wrappers](https://github.com/datasciapps/safety-stats/blob/main/examples/judge_flip/README.md) (experimental)
+
+### For coding agents
+
+- [The `safety-stats` skill](https://github.com/datasciapps/safety-stats/blob/main/skills/safety-stats/SKILL.md): a step-by-step workflow for a coding agent, from picking the entry point to reading the report
+- [llms.txt](https://github.com/datasciapps/safety-stats/blob/main/llms.txt) and [llms-full.txt](https://github.com/datasciapps/safety-stats/blob/main/llms-full.txt): the documentation index and a single-file reference for language-model tools
+- [Reading a report as an agent](https://github.com/datasciapps/safety-stats/blob/main/docs/agent-guide.md): `index.json`, the summary in `report.json`, and the pointers that lead from each to the full record
+
+### Project
+
+- [Changelog](https://github.com/datasciapps/safety-stats/blob/main/CHANGELOG.md): the changes a user can observe, newest first
+- [Contributing](https://github.com/datasciapps/safety-stats/blob/main/CONTRIBUTING.md): development setup, engineering practices, and the interfaces that must not break
+- [Security](https://github.com/datasciapps/safety-stats/blob/main/SECURITY.md): how to report a vulnerability, and what the package does with network access, plans, and prompt text
+- [Version 1 engineering design](https://github.com/datasciapps/safety-stats/blob/main/docs/archive/v1-design.md) (archived; superseded by the shipped package)
+- [Generative hierarchy evaluation planner](https://github.com/datasciapps/safety-stats/blob/main/docs/archive/generative-hierarchy-evaluation-plan.md) (archived; the original proposal, superseded by the two above)
 
 ## Citing
 
