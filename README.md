@@ -718,6 +718,13 @@ page, and every report of a fixed or sampled design links to it.
 - [Version 1 engineering design](https://github.com/datasciapps/safety-stats/blob/main/docs/archive/v1-design.md) (archived; superseded by the shipped package)
 - [Generative hierarchy evaluation planner](https://github.com/datasciapps/safety-stats/blob/main/docs/archive/generative-hierarchy-evaluation-plan.md) (archived; the original proposal, superseded by the two above)
 
+## Why a lapwing
+
+The bird in the logo is a northern lapwing (*Vanellus vanellus*). It nests on open ground, so it
+lives by keeping watch: it spots a threat early and is loud about it. That is the job of this
+package. It does not say that a model is safe. It says what the runs have shown and what they
+cannot rule out, and it warns when a number is less informative than it looks.
+
 ## Citing
 
 To cite the package, use the metadata in [CITATION.cff](https://github.com/datasciapps/safety-stats/blob/main/CITATION.cff).
