@@ -28,6 +28,7 @@ import yaml
 from typer.testing import CliRunner
 
 from safety_stats.cli import app
+from safety_stats.stats import binomial_upper_bound
 from tests.cli_output import plain
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -515,6 +516,36 @@ def test_what_it_is_for_runs_the_threshold_command_as_written(tmp_path: Path) ->
     report = _report(output)
     assert report["decision"] == "INCONCLUSIVE"
     assert f"the mean is {_risk(report, 'candidate')}" in " ".join(section.split())
+
+
+# README.md, the introduction and "Try it" ----------------------------------------------------
+
+
+def _try_it() -> str:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    return readme.split("## Try it\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_try_it_shows_what_the_planning_command_prints() -> None:
+    """The first command a reader runs, after the installation the block gives."""
+    section = _try_it()
+    install, command = section.split("```bash\n", 1)[1].split("```", 1)[0].splitlines()
+    assert install == "python -m pip install safety-stats"
+    arguments = command.split()
+    assert arguments[0] == "safety-stats"
+    result = CliRunner().invoke(app, arguments[1:])
+    assert result.exit_code == 0, plain(result.output)
+    shown = section.split("```text\n", 1)[1].split("```", 1)[0]
+    # plain() folds the output onto one line.
+    assert plain(result.output) == " ".join(shown.split())
+
+
+def test_the_readme_quotes_the_bound_for_no_failures_in_100_runs() -> None:
+    upper = binomial_upper_bound(0, 100, alpha=0.05)
+    assert f"binomial_upper_bound(0, 100, alpha=0.05)  # {upper:.4f}:" in _try_it()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    introduction = " ".join(readme.split("## Try it\n", 1)[0].split())
+    assert f"the 95% upper bound for zero failures in 100 runs is {upper:.2%}" in introduction
 
 
 # The statistics API example ------------------------------------------------------------------

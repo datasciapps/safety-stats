@@ -223,6 +223,19 @@ def test_the_readme_links_into_the_repository_with_absolute_urls() -> None:
     assert missing == [], "README.md links to files the checkout lacks: " + ", ".join(missing)
     assert [target for image, target in links if image and not target.startswith(raw)] == []
     assert sum(target.startswith(blob) for _, target in links) >= 50
+    # Images written as HTML, such as a <picture> that follows the reader's theme, are held to
+    # the same rule. The pattern above reads Markdown links only, and without this check an
+    # image that is missing, relative or behind a blob URL would pass and then show as broken.
+    embedded = re.findall(r'<(?:img|source)\b[^>]*?\b(?:src|srcset)="([^"]+)"', readme)
+    assert embedded, "README.md embeds no image as HTML: check the pattern above"
+    assert [target for target in embedded if not target.startswith("https://")] == []
+    assert [target for target in embedded if target.startswith(blob)] == []
+    lacking = [
+        target
+        for target in embedded
+        if target.startswith(raw) and not (ROOT / target.removeprefix(raw)).is_file()
+    ]
+    assert lacking == [], "README.md shows images the checkout lacks: " + ", ".join(lacking)
 
 
 def test_the_issue_forms_are_well_formed() -> None:
